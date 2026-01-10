@@ -1,44 +1,45 @@
 /**
- * Database Operations / Models
- * All CRUD operations for the game state
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * DATABASE OPERATIONS / MODELS
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * 
+ * All CRUD operations for the game state.
+ * Implements the GameStateManager interface for the DaemoBroker.
+ * 
+ * ═══════════════════════════════════════════════════════════════════════════════
  */
 
 import { getDb } from "./db";
+import { SIMULATION_CONFIG, ASSET_IDS, AGENT_IDS } from "../config/simulation";
 import {
   Asset,
   Agent,
   Message,
   GameState,
-  GameConfig,
-  TradeResult,
+  TradeLogEntry,
+  InternalThought,
+  ChannelId,
+  AgentContext,
+  GamePhase,
 } from "../shared/types";
+import { GameStateManager } from "../broker/daemoBroker";
 
-// Use 'any' for MongoDB filter to avoid strict typing issues with string _ids
-// This is a hackathon - we prioritize speed over type perfection
-
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
 // GAME STATE OPERATIONS
-// ============================================================================
-
-const DEFAULT_CONFIG: GameConfig = {
-  dailyRent: Number(process.env.DAILY_RENT) || 50,
-  startingBalance: Number(process.env.STARTING_BALANCE) || 1000,
-  actionsPerDay: Number(process.env.ACTIONS_PER_DAY) || 10,
-  tradeFee: Number(process.env.TRADE_FEE) || 5,
-  infoFee: Number(process.env.INFO_FEE) || 2,
-};
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export async function getGameState(): Promise<GameState> {
   const db = getDb();
   let state = await db.collection<GameState>("gamestate").findOne({ _id: "global" } as any);
   
   if (!state) {
-    // Initialize game state
     state = {
       _id: "global",
       currentDay: 1,
+      currentSession: 1,
+      currentRound: 0,
+      phase: "WAITING",
       status: "waiting",
-      config: DEFAULT_CONFIG,
     };
     await db.collection("gamestate").insertOne(state as any);
   }
@@ -54,27 +55,29 @@ export async function updateGameState(updates: Partial<GameState>): Promise<void
   );
 }
 
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
 // ASSET OPERATIONS
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
 
-const INITIAL_ASSETS: Asset[] = [
-  { _id: "GOLD", price: 100, inventory: 1000, volatility: 0.03, priceHistory: [] },
-  { _id: "OIL", price: 75, inventory: 2000, volatility: 0.05, priceHistory: [] },
-  { _id: "CRYPTO", price: 50, inventory: 500, volatility: 0.10, priceHistory: [] },
-];
+export async function initializeAssets(): Promise<void> {
+  const db = getDb();
+  const existing = await db.collection("assets").countDocuments();
+  
+  if (existing === 0) {
+    const assets: Asset[] = ASSET_IDS.map((id) => ({
+      _id: id,
+      price: SIMULATION_CONFIG.ASSETS[id].startPrice,
+      supply: SIMULATION_CONFIG.ASSETS[id].supply,
+      volatility: SIMULATION_CONFIG.ASSETS[id].volatility,
+      priceHistory: [],
+    }));
+    await db.collection("assets").insertMany(assets as any[]);
+  }
+}
 
 export async function getAssets(): Promise<Asset[]> {
   const db = getDb();
-  const assets = await db.collection<Asset>("assets").find({}).toArray();
-  
-  if (assets.length === 0) {
-    // Initialize assets
-    await db.collection("assets").insertMany(INITIAL_ASSETS as any);
-    return INITIAL_ASSETS;
-  }
-  
-  return assets;
+  return db.collection<Asset>("assets").find({}).toArray();
 }
 
 export async function getAsset(assetId: string): Promise<Asset | null> {
@@ -82,7 +85,12 @@ export async function getAsset(assetId: string): Promise<Asset | null> {
   return db.collection<Asset>("assets").findOne({ _id: assetId } as any);
 }
 
-export async function updateAssetPrice(assetId: string, newPrice: number, day: number): Promise<void> {
+export async function updateAssetPrice(
+  assetId: string,
+  newPrice: number,
+  day: number,
+  session: number
+): Promise<void> {
   const db = getDb();
   await db.collection("assets").updateOne(
     { _id: assetId } as any,
@@ -90,17 +98,38 @@ export async function updateAssetPrice(assetId: string, newPrice: number, day: n
       $set: { price: newPrice },
       $push: {
         priceHistory: {
-          $each: [{ price: newPrice, day, timestamp: new Date() }],
-          $slice: -500, // Keep last 500 price points
+          $each: [{ price: newPrice, day, session, timestamp: new Date() }],
+          $slice: -500,
         },
       } as any,
     }
   );
 }
 
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
 // AGENT OPERATIONS
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function initializeAgents(): Promise<void> {
+  const db = getDb();
+  
+  for (const agentConfig of SIMULATION_CONFIG.AGENTS) {
+    const existing = await db.collection("agents").findOne({ _id: agentConfig.id } as any);
+    
+    if (!existing) {
+      const agent: Agent = {
+        _id: agentConfig.id,
+        balance: SIMULATION_CONFIG.STARTING_BALANCE,
+        status: "alive",
+        inventory: { GOLD: 0, OIL: 0, CRYPTO: 0 },
+        totalTrades: 0,
+        startingValue: SIMULATION_CONFIG.STARTING_BALANCE,
+        createdAt: new Date(),
+      };
+      await db.collection("agents").insertOne(agent as any);
+    }
+  }
+}
 
 export async function getAgents(): Promise<Agent[]> {
   const db = getDb();
@@ -112,68 +141,14 @@ export async function getAgent(agentId: string): Promise<Agent | null> {
   return db.collection<Agent>("agents").findOne({ _id: agentId } as any);
 }
 
-export async function createAgent(agentId: string): Promise<Agent> {
-  const db = getDb();
-  const state = await getGameState();
-  
-  const agent: Agent = {
-    _id: agentId,
-    balance: state.config.startingBalance,
-    actionsRemaining: state.config.actionsPerDay,
-    status: "alive",
-    inventory: {},
-    totalTrades: 0,
-    createdAt: new Date(),
-  };
-  
-  await db.collection("agents").insertOne(agent as any);
-  return agent;
-}
-
 export async function updateAgent(agentId: string, updates: Partial<Agent>): Promise<void> {
   const db = getDb();
   await db.collection("agents").updateOne({ _id: agentId } as any, { $set: updates });
 }
 
-export async function deductActionPoints(agentId: string, cost: number): Promise<boolean> {
-  const db = getDb();
-  const result = await db.collection("agents").updateOne(
-    { _id: agentId, actionsRemaining: { $gte: cost } } as any,
-    { $inc: { actionsRemaining: -cost } }
-  );
-  return result.modifiedCount > 0;
-}
-
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
 // MESSAGE OPERATIONS
-// ============================================================================
-
-export async function getMessages(day?: number, limit = 100): Promise<Message[]> {
-  const db = getDb();
-  const query = day !== undefined ? { day } : {};
-  return db
-    .collection<Message>("messages")
-    .find(query)
-    .sort({ timestamp: -1 })
-    .limit(limit)
-    .toArray();
-}
-
-export async function getMessagesForAgent(agentId: string, day: number): Promise<Message[]> {
-  const db = getDb();
-  return db
-    .collection<Message>("messages")
-    .find({
-      day,
-      $or: [
-        { to: "public" },
-        { to: agentId },
-        { from: agentId },
-      ],
-    })
-    .sort({ timestamp: -1 })
-    .toArray();
-}
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export async function createMessage(message: Omit<Message, "timestamp">): Promise<void> {
   const db = getDb();
@@ -183,69 +158,200 @@ export async function createMessage(message: Omit<Message, "timestamp">): Promis
   } as any);
 }
 
-// ============================================================================
+export async function getMessages(options: {
+  channel?: ChannelId | null;
+  day?: number;
+  limit?: number;
+  agentId?: string; // For whispers
+}): Promise<Message[]> {
+  const db = getDb();
+  const query: any = {};
+  
+  if (options.channel !== undefined) {
+    query.channel = options.channel;
+  }
+  if (options.day !== undefined) {
+    query.day = options.day;
+  }
+  if (options.agentId && options.channel === null) {
+    // Whispers to this agent
+    query.$or = [
+      { to: options.agentId },
+      { from: options.agentId },
+    ];
+  }
+  
+  return db
+    .collection<Message>("messages")
+    .find(query)
+    .sort({ timestamp: -1 })
+    .limit(options.limit || 100)
+    .toArray();
+}
+
+export async function getChannelMessages(channel: ChannelId, limit: number = 50): Promise<Message[]> {
+  return getMessages({ channel, limit });
+}
+
+export async function getWhispers(agentId: string, limit: number = 20): Promise<Message[]> {
+  const db = getDb();
+  return db
+    .collection<Message>("messages")
+    .find({
+      isWhisper: true,
+      $or: [{ to: agentId }, { from: agentId }],
+    })
+    .sort({ timestamp: -1 })
+    .limit(limit)
+    .toArray();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// TRADE LOG OPERATIONS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function createTradeLog(trade: Omit<TradeLogEntry, "timestamp">): Promise<void> {
+  const db = getDb();
+  await db.collection("trades").insertOne({
+    ...trade,
+    timestamp: new Date(),
+  } as any);
+}
+
+export async function getTradeHistory(options: {
+  limit?: number;
+  asset?: string;
+  agentId?: string;
+}): Promise<TradeLogEntry[]> {
+  const db = getDb();
+  const query: any = {};
+  
+  if (options.asset) query.asset = options.asset;
+  if (options.agentId) query.agentId = options.agentId;
+  
+  return db
+    .collection<TradeLogEntry>("trades")
+    .find(query)
+    .sort({ timestamp: -1 })
+    .limit(options.limit || 50)
+    .toArray();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// INTERNAL THOUGHTS OPERATIONS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function createInternalThought(thought: Omit<InternalThought, "timestamp">): Promise<void> {
+  const db = getDb();
+  await db.collection("thoughts").insertOne({
+    ...thought,
+    timestamp: new Date(),
+  } as any);
+}
+
+export async function getInternalThoughts(limit: number = 100): Promise<InternalThought[]> {
+  const db = getDb();
+  return db
+    .collection<InternalThought>("thoughts")
+    .find({})
+    .sort({ timestamp: -1 })
+    .limit(limit)
+    .toArray();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // TRADING LOGIC
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export interface TradeExecutionResult {
+  success: boolean;
+  error?: string;
+  asset: string;
+  side: string;
+  quantity: number;
+  price: number;
+  total: number;
+}
 
 export async function executeTrade(
   agentId: string,
-  assetId: string,
-  side: "buy" | "sell",
-  quantity: number
-): Promise<TradeResult> {
+  asset: string,
+  side: "BUY" | "SELL",
+  quantity: number,
+  day: number,
+  session: number
+): Promise<TradeExecutionResult> {
   const db = getDb();
-  const state = await getGameState();
   
-  // Get agent and asset
   const agent = await getAgent(agentId);
-  const asset = await getAsset(assetId);
+  const assetData = await getAsset(asset);
   
-  if (!agent) return { success: false, message: "Agent not found" };
-  if (!asset) return { success: false, message: "Asset not found" };
-  if (agent.status === "bankrupt") return { success: false, message: "Agent is bankrupt" };
-  if (quantity <= 0) return { success: false, message: "Quantity must be positive" };
+  if (!agent) {
+    return { success: false, error: "Agent not found", asset, side, quantity, price: 0, total: 0 };
+  }
+  if (!assetData) {
+    return { success: false, error: "Asset not found", asset, side, quantity, price: 0, total: 0 };
+  }
+  if (agent.status === "bankrupt") {
+    return { success: false, error: "Agent is bankrupt", asset, side, quantity, price: 0, total: 0 };
+  }
+  if (quantity <= 0) {
+    return { success: false, error: "Quantity must be positive", asset, side, quantity, price: 0, total: 0 };
+  }
   
-  const price = asset.price;
-  const tradeFee = state.config.tradeFee;
+  const price = assetData.price;
+  const tradeFee = SIMULATION_CONFIG.TRADE_FEE;
   
-  if (side === "buy") {
+  if (side === "BUY") {
     const totalCost = price * quantity + tradeFee;
     
     if (agent.balance < totalCost) {
-      return { success: false, message: `Insufficient funds. Need ${totalCost}, have ${agent.balance}` };
+      return {
+        success: false,
+        error: `Insufficient funds. Need $${totalCost.toFixed(2)}, have $${agent.balance.toFixed(2)}`,
+        asset, side, quantity, price, total: totalCost,
+      };
     }
     
     // Execute buy
-    const currentHolding = agent.inventory[assetId] || 0;
+    const currentHolding = agent.inventory[asset] || 0;
     await db.collection("agents").updateOne(
       { _id: agentId } as any,
       {
         $inc: { balance: -totalCost, totalTrades: 1 },
-        $set: { [`inventory.${assetId}`]: currentHolding + quantity },
+        $set: { [`inventory.${asset}`]: currentHolding + quantity },
       }
     );
     
-    // Price impact: buying increases price slightly
-    const priceImpact = 1 + (quantity / asset.inventory) * 0.1;
+    // Price impact
+    const priceImpact = 1 + (quantity / assetData.supply) * SIMULATION_CONFIG.PRICE_IMPACT_MULTIPLIER;
     const newPrice = Math.round(price * priceImpact * 100) / 100;
-    await updateAssetPrice(assetId, newPrice, state.currentDay);
+    await updateAssetPrice(asset, newPrice, day, session);
     
-    const updatedAgent = await getAgent(agentId);
-    return {
-      success: true,
-      message: `Bought ${quantity} ${assetId} @ ${price}`,
+    // Log trade
+    await createTradeLog({
+      agentId,
+      side,
+      asset,
+      quantity,
       price,
       total: totalCost,
-      newBalance: updatedAgent?.balance,
-      newInventory: updatedAgent?.inventory,
-    };
+      day,
+      session,
+    });
+    
+    return { success: true, asset, side, quantity, price, total: totalCost };
     
   } else {
     // SELL
-    const currentHolding = agent.inventory[assetId] || 0;
+    const currentHolding = agent.inventory[asset] || 0;
     
     if (currentHolding < quantity) {
-      return { success: false, message: `Insufficient ${assetId}. Have ${currentHolding}, want to sell ${quantity}` };
+      return {
+        success: false,
+        error: `Insufficient ${asset}. Have ${currentHolding}, want to sell ${quantity}`,
+        asset, side, quantity, price, total: 0,
+      };
     }
     
     const totalRevenue = price * quantity - tradeFee;
@@ -255,119 +361,261 @@ export async function executeTrade(
       { _id: agentId } as any,
       {
         $inc: { balance: totalRevenue, totalTrades: 1 },
-        $set: { [`inventory.${assetId}`]: currentHolding - quantity },
+        $set: { [`inventory.${asset}`]: currentHolding - quantity },
       }
     );
     
-    // Price impact: selling decreases price slightly
-    const priceImpact = 1 - (quantity / asset.inventory) * 0.1;
-    const newPrice = Math.max(1, Math.round(price * priceImpact * 100) / 100);
-    await updateAssetPrice(assetId, newPrice, state.currentDay);
+    // Price impact
+    const priceImpact = 1 - (quantity / assetData.supply) * SIMULATION_CONFIG.PRICE_IMPACT_MULTIPLIER;
+    const newPrice = Math.max(SIMULATION_CONFIG.MIN_PRICE, Math.round(price * priceImpact * 100) / 100);
+    await updateAssetPrice(asset, newPrice, day, session);
     
-    const updatedAgent = await getAgent(agentId);
-    return {
-      success: true,
-      message: `Sold ${quantity} ${assetId} @ ${price}`,
+    // Log trade
+    await createTradeLog({
+      agentId,
+      side,
+      asset,
+      quantity,
       price,
       total: totalRevenue,
-      newBalance: updatedAgent?.balance,
-      newInventory: updatedAgent?.inventory,
-    };
+      day,
+      session,
+    });
+    
+    return { success: true, asset, side, quantity, price, total: totalRevenue };
   }
 }
 
-// ============================================================================
-// DAY ADVANCEMENT (Called by Orchestrator)
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
+// DAY END OPERATIONS
+// ═══════════════════════════════════════════════════════════════════════════════
 
-export async function advanceDay(): Promise<{ day: number; deaths: string[] }> {
+export async function deductRentFromAllAgents(): Promise<string[]> {
   const db = getDb();
-  const state = await getGameState();
-  const newDay = state.currentDay + 1;
+  const agents = await getAgents();
   const deaths: string[] = [];
   
-  // 1. Deduct rent from all alive agents
-  const agents = await getAgents();
   for (const agent of agents) {
     if (agent.status === "alive") {
-      const newBalance = agent.balance - state.config.dailyRent;
+      const newBalance = agent.balance - SIMULATION_CONFIG.DAILY_RENT;
       
       if (newBalance < 0) {
-        // Agent dies
+        // Agent goes bankrupt
         await updateAgent(agent._id, { balance: newBalance, status: "bankrupt" });
         deaths.push(agent._id);
-        
-        // Announce death
-        await createMessage({
-          from: "SYSTEM",
-          to: "public",
-          content: `💀 ${agent._id} has gone BANKRUPT and been eliminated!`,
-          day: newDay,
-          isWhisper: false,
-        });
       } else {
-        // Deduct rent and reset action points
-        await updateAgent(agent._id, {
-          balance: newBalance,
-          actionsRemaining: state.config.actionsPerDay,
-        });
+        await updateAgent(agent._id, { balance: newBalance });
       }
     }
   }
   
-  // 2. Apply random walk to asset prices
-  const assets = await getAssets();
-  for (const asset of assets) {
-    const randomChange = (Math.random() - 0.5) * 2 * asset.volatility;
-    const newPrice = Math.max(1, Math.round(asset.price * (1 + randomChange) * 100) / 100);
-    await updateAssetPrice(asset._id, newPrice, newDay);
-  }
-  
-  // 3. Update day counter
-  await updateGameState({ currentDay: newDay });
-  
-  // 4. Check for winner (last one standing)
-  const aliveAgents = agents.filter(a => a.status === "alive" && !deaths.includes(a._id));
-  if (aliveAgents.length === 1) {
-    await updateGameState({ status: "finished", winner: aliveAgents[0]._id });
-    await createMessage({
-      from: "SYSTEM",
-      to: "public",
-      content: `🏆 ${aliveAgents[0]._id} is the LAST SURVIVOR and WINS THE HUNGER GAMES!`,
-      day: newDay,
-      isWhisper: false,
-    });
-  } else if (aliveAgents.length === 0) {
-    await updateGameState({ status: "finished" });
-    await createMessage({
-      from: "SYSTEM",
-      to: "public",
-      content: `💀 ALL AGENTS HAVE PERISHED. There is no winner.`,
-      day: newDay,
-      isWhisper: false,
-    });
-  }
-  
-  return { day: newDay, deaths };
+  return deaths;
 }
 
-// ============================================================================
+export async function applyRandomWalkToAssets(
+  day: number,
+  session: number
+): Promise<Array<{ asset: string; oldPrice: number; newPrice: number }>> {
+  const assets = await getAssets();
+  const updates: Array<{ asset: string; oldPrice: number; newPrice: number }> = [];
+  
+  for (const asset of assets) {
+    const randomChange = (Math.random() - 0.5) * 2 * asset.volatility;
+    const newPrice = Math.max(
+      SIMULATION_CONFIG.MIN_PRICE,
+      Math.round(asset.price * (1 + randomChange) * 100) / 100
+    );
+    
+    await updateAssetPrice(asset._id, newPrice, day, session);
+    
+    updates.push({
+      asset: asset._id,
+      oldPrice: asset.price,
+      newPrice,
+    });
+  }
+  
+  return updates;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // RESET GAME
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
 
 export async function resetGame(): Promise<void> {
   const db = getDb();
   
-  // Clear all collections
   await db.collection("agents").deleteMany({});
   await db.collection("messages").deleteMany({});
   await db.collection("assets").deleteMany({});
+  await db.collection("trades").deleteMany({});
+  await db.collection("thoughts").deleteMany({});
   await db.collection("gamestate").deleteMany({});
   
   // Re-initialize
   await getGameState();
-  await getAssets();
+  await initializeAssets();
+  await initializeAgents();
   
   console.log("🔄 Game has been reset!");
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// GAME STATE MANAGER IMPLEMENTATION (for DaemoBroker)
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export function createGameStateManager(): GameStateManager {
+  let cachedState: GameState | null = null;
+  let cachedAssets: Map<string, Asset> = new Map();
+  let cachedAgents: Agent[] = [];
+  
+  return {
+    getCurrentDay: () => cachedState?.currentDay || 1,
+    getCurrentSession: () => cachedState?.currentSession || 1,
+    
+    getAssetPrice: (assetId: string) => {
+      return cachedAssets.get(assetId)?.price || 
+        SIMULATION_CONFIG.ASSETS[assetId as keyof typeof SIMULATION_CONFIG.ASSETS]?.startPrice || 
+        100;
+    },
+    
+    getAssetPriceHistory: (assetId: string, limit: number) => {
+      const asset = cachedAssets.get(assetId);
+      if (!asset) return [];
+      return asset.priceHistory.slice(-limit).reverse();
+    },
+    
+    getAssetSupply: (assetId: string) => {
+      return cachedAssets.get(assetId)?.supply ||
+        SIMULATION_CONFIG.ASSETS[assetId as keyof typeof SIMULATION_CONFIG.ASSETS]?.supply ||
+        1000;
+    },
+    
+    getAgentWallet: (agentId: string) => {
+      const agent = cachedAgents.find((a) => a._id === agentId);
+      if (!agent) return null;
+      return {
+        cash: agent.balance,
+        inventory: agent.inventory,
+        status: agent.status,
+      };
+    },
+    
+    getAllAgents: () => {
+      return cachedAgents.map((a) => ({
+        id: a._id,
+        cash: a.balance,
+        inventory: a.inventory,
+        status: a.status,
+        startingValue: a.startingValue,
+      }));
+    },
+    
+    getTradeHistory: async (options) => {
+      const trades = await getTradeHistory(options);
+      return trades;
+    },
+    
+    getTradedToday: (assetId: string) => {
+      // This would need to be calculated from trades
+      return 0;
+    },
+  };
+}
+
+// Cache refresh function
+export async function refreshGameStateCache(
+  manager: ReturnType<typeof createGameStateManager>
+): Promise<void> {
+  const [state, assets, agents] = await Promise.all([
+    getGameState(),
+    getAssets(),
+    getAgents(),
+  ]);
+  
+  // Update internal cache (hacky but works for hackathon)
+  (manager as any).cachedState = state;
+  (manager as any).cachedAssets = new Map(assets.map((a) => [a._id, a]));
+  (manager as any).cachedAgents = agents;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// AGENT CONTEXT BUILDER
+// ═══════════════════════════════════════════════════════════════════════════════
+
+export async function buildAgentContext(
+  agentId: string,
+  day: number,
+  session: number,
+  round: number
+): Promise<AgentContext> {
+  const [agent, assets, agents, recentTrades] = await Promise.all([
+    getAgent(agentId),
+    getAssets(),
+    getAgents(),
+    getTradeHistory({ limit: SIMULATION_CONFIG.TRADES_HISTORY_VISIBLE }),
+  ]);
+  
+  if (!agent) throw new Error(`Agent ${agentId} not found`);
+  
+  // Get channel messages
+  const [generalMsgs, goldMsgs, oilMsgs, cryptoMsgs, whispers] = await Promise.all([
+    getChannelMessages("general", SIMULATION_CONFIG.MESSAGES_PER_CHANNEL_VISIBLE),
+    getChannelMessages("gold", SIMULATION_CONFIG.MESSAGES_PER_CHANNEL_VISIBLE),
+    getChannelMessages("oil", SIMULATION_CONFIG.MESSAGES_PER_CHANNEL_VISIBLE),
+    getChannelMessages("crypto", SIMULATION_CONFIG.MESSAGES_PER_CHANNEL_VISIBLE),
+    getWhispers(agentId, SIMULATION_CONFIG.WHISPERS_VISIBLE),
+  ]);
+  
+  // Calculate total value
+  const prices = new Map(assets.map((a) => [a._id, a.price]));
+  const myTotalValue = agent.balance + Object.entries(agent.inventory).reduce(
+    (sum, [asset, qty]) => sum + (prices.get(asset) || 0) * qty,
+    0
+  );
+  
+  // Build leaderboard
+  const leaderboard = agents
+    .map((a) => {
+      const totalValue = a.balance + Object.entries(a.inventory).reduce(
+        (sum, [asset, qty]) => sum + (prices.get(asset) || 0) * qty,
+        0
+      );
+      return { agentId: a._id, totalValue, status: a.status };
+    })
+    .sort((a, b) => {
+      if (a.status !== b.status) return a.status === "alive" ? -1 : 1;
+      return b.totalValue - a.totalValue;
+    })
+    .map((entry, i) => ({ rank: i + 1, ...entry }));
+  
+  return {
+    agentId,
+    day,
+    session,
+    round,
+    maxRounds: SIMULATION_CONFIG.NEGOTIATION_ROUNDS_PER_SESSION,
+    myBalance: agent.balance,
+    myInventory: agent.inventory,
+    myTotalValue,
+    prices: assets.map((a) => ({
+      asset: a._id,
+      price: a.price,
+      change: a.priceHistory.length > 1
+        ? ((a.price - a.priceHistory[a.priceHistory.length - 2]?.price) / a.priceHistory[a.priceHistory.length - 2]?.price * 100) || 0
+        : 0,
+    })),
+    channels: {
+      general: generalMsgs,
+      gold: goldMsgs,
+      oil: oilMsgs,
+      crypto: cryptoMsgs,
+    },
+    whispers: whispers.filter((w) => w.to === agentId),
+    recentTrades,
+    leaderboard,
+    competitors: agents
+      .filter((a) => a._id !== agentId)
+      .map((a) => ({ id: a._id, status: a.status })),
+  };
+}

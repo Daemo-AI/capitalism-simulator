@@ -1,8 +1,16 @@
 /**
- * THE WORLD SERVER - "Physics Engine" for The Hunger Games of Capitalism
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * THE WORLD SERVER - API for The Hunger Games of Capitalism
+ * ═══════════════════════════════════════════════════════════════════════════════
  * 
- * This server holds all game state and processes agent actions.
- * It does NOT run the agents - they connect via HTTP.
+ * This server provides:
+ * - Game state API for the frontend dashboard
+ * - Admin endpoints for manual control
+ * - Real-time updates via polling
+ * 
+ * The actual simulation is run by the orchestrator (src/orchestrator/index.ts)
+ * 
+ * ═══════════════════════════════════════════════════════════════════════════════
  */
 
 import express, { Request, Response, NextFunction } from "express";
@@ -16,21 +24,18 @@ import {
   getAssets,
   getAgents,
   getAgent,
-  createAgent,
-  getMessages,
-  getMessagesForAgent,
-  createMessage,
-  executeTrade,
-  advanceDay,
+  initializeAssets,
+  initializeAgents,
+  getChannelMessages,
+  getWhispers,
+  getTradeHistory,
+  getInternalThoughts,
   resetGame,
-  deductActionPoints,
+  deductRentFromAllAgents,
+  applyRandomWalkToAssets,
 } from "./models";
-import {
-  TradeRequest,
-  WhisperRequest,
-  GameStateResponse,
-  AgentViewResponse,
-} from "../shared/types";
+import { SIMULATION_CONFIG } from "../config/simulation";
+import { GameStateResponse } from "../shared/types";
 
 configDotenv();
 
@@ -41,30 +46,9 @@ app.use(morgan("dev"));
 app.use(cors());
 app.use(express.json());
 
-// ============================================================================
-// x402 FEE MIDDLEWARE (Simulated Payment Check)
-// ============================================================================
-
-async function chargeFee(agentId: string, feeType: "trade" | "info"): Promise<{ allowed: boolean; message: string }> {
-  const state = await getGameState();
-  const fee = feeType === "trade" ? state.config.tradeFee : state.config.infoFee;
-  
-  const agent = await getAgent(agentId);
-  if (!agent) return { allowed: false, message: "Agent not found" };
-  if (agent.status === "bankrupt") return { allowed: false, message: "Agent is bankrupt" };
-  
-  // Check if agent has action points
-  const hasAP = await deductActionPoints(agentId, 1);
-  if (!hasAP) {
-    return { allowed: false, message: "No action points remaining. Wait for next day." };
-  }
-  
-  return { allowed: true, message: "OK" };
-}
-
-// ============================================================================
-// PUBLIC ENDPOINTS (No Auth Required)
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
+// PUBLIC ENDPOINTS
+// ═══════════════════════════════════════════════════════════════════════════════
 
 /**
  * GET / - Health check
@@ -73,39 +57,59 @@ app.get("/", (_req: Request, res: Response) => {
   res.json({
     name: "The Hunger Games of Capitalism",
     description: "Multi-agent AI commodities trading simulation",
-    version: "1.0.0",
+    version: "2.0.0",
+    architecture: "Turn-based negotiation with DaemoBroker",
     endpoints: {
-      gamestate: "GET /gamestate",
-      agentView: "GET /agent/:id/view",
-      trade: "POST /trade",
-      whisper: "POST /whisper",
-      speak: "POST /speak",
-      register: "POST /register/:agentId",
-      adminNextDay: "POST /admin/next-day",
-      adminReset: "POST /admin/reset",
+      gamestate: "GET /gamestate - Full game state for dashboard",
+      channels: "GET /channels/:channel - Get channel messages",
+      thoughts: "GET /thoughts - Get internal thoughts (for judges)",
+      trades: "GET /trades - Get trade history",
+      adminReset: "POST /admin/reset - Reset game",
+      adminStart: "POST /admin/start - Mark game as started",
+      adminNextDay: "POST /admin/next-day - Manually advance day",
     },
   });
 });
 
 /**
- * GET /gamestate - Full game state (for dashboard)
+ * GET /gamestate - Full game state for dashboard
  */
 app.get("/gamestate", async (_req: Request, res: Response) => {
   try {
-    const [state, assets, agents, messages] = await Promise.all([
+    const [state, assets, agents, trades, thoughts] = await Promise.all([
       getGameState(),
       getAssets(),
       getAgents(),
-      getMessages(undefined, 200),
+      getTradeHistory({ limit: SIMULATION_CONFIG.TRADES_HISTORY_VISIBLE }),
+      getInternalThoughts(50),
+    ]);
+
+    // Get channel messages
+    const [generalMsgs, goldMsgs, oilMsgs, cryptoMsgs, tradeMsgs] = await Promise.all([
+      getChannelMessages("general", SIMULATION_CONFIG.MESSAGES_PER_CHANNEL_VISIBLE),
+      getChannelMessages("gold", SIMULATION_CONFIG.MESSAGES_PER_CHANNEL_VISIBLE),
+      getChannelMessages("oil", SIMULATION_CONFIG.MESSAGES_PER_CHANNEL_VISIBLE),
+      getChannelMessages("crypto", SIMULATION_CONFIG.MESSAGES_PER_CHANNEL_VISIBLE),
+      getChannelMessages("trades", SIMULATION_CONFIG.TRADES_HISTORY_VISIBLE),
     ]);
 
     const response: GameStateResponse = {
       day: state.currentDay,
+      session: state.currentSession,
+      round: state.currentRound,
+      phase: state.phase,
       status: state.status,
       assets,
       agents,
-      messages,
-      config: state.config,
+      channels: {
+        general: generalMsgs,
+        gold: goldMsgs,
+        oil: oilMsgs,
+        crypto: cryptoMsgs,
+        trades,
+      },
+      internalThoughts: thoughts,
+      winner: state.winner,
     };
 
     res.json(response);
@@ -115,221 +119,109 @@ app.get("/gamestate", async (_req: Request, res: Response) => {
   }
 });
 
-// ============================================================================
-// AGENT ENDPOINTS (Require Agent ID)
-// ============================================================================
-
 /**
- * POST /register/:agentId - Register a new agent
+ * GET /channels/:channel - Get messages for a specific channel
  */
-app.post("/register/:agentId", async (req: Request, res: Response) => {
+app.get("/channels/:channel", async (req: Request, res: Response) => {
   try {
-    const agentId = req.params.agentId as string;
+    const channel = req.params.channel as any;
+    const limit = parseInt(req.query.limit as string) || 100;
     
-    // Check if agent already exists
-    const existing = await getAgent(agentId);
-    if (existing) {
-      return res.json({ success: true, message: "Agent already registered", agent: existing });
-    }
-    
-    const agent = await createAgent(agentId);
-    
-    // Announce new agent
-    const state = await getGameState();
-    await createMessage({
-      from: "SYSTEM",
-      to: "public",
-      content: `🎮 ${agentId} has entered THE HUNGER GAMES!`,
-      day: state.currentDay,
-      isWhisper: false,
-    });
-    
-    res.json({ success: true, message: "Agent registered", agent });
+    const messages = await getChannelMessages(channel, limit);
+    res.json({ channel, messages });
   } catch (error) {
-    console.error("Error registering agent:", error);
-    res.status(500).json({ error: "Failed to register agent" });
+    console.error("Error fetching channel:", error);
+    res.status(500).json({ error: "Failed to fetch channel messages" });
   }
 });
 
 /**
- * GET /agent/:id/view - Agent's view of the world (costs 1 AP)
+ * GET /thoughts - Get internal thoughts (for judges/spectators)
  */
-app.get("/agent/:id/view", async (req: Request, res: Response) => {
+app.get("/thoughts", async (req: Request, res: Response) => {
   try {
-    const agentId = req.params.id as string;
+    const limit = parseInt(req.query.limit as string) || 100;
+    const thoughts = await getInternalThoughts(limit);
+    res.json({ thoughts });
+  } catch (error) {
+    console.error("Error fetching thoughts:", error);
+    res.status(500).json({ error: "Failed to fetch internal thoughts" });
+  }
+});
+
+/**
+ * GET /trades - Get trade history
+ */
+app.get("/trades", async (req: Request, res: Response) => {
+  try {
+    const limit = parseInt(req.query.limit as string) || 100;
+    const asset = req.query.asset as string | undefined;
+    const agentId = req.query.agentId as string | undefined;
     
-    // Check fee (costs action point)
-    const feeCheck = await chargeFee(agentId, "info");
-    if (!feeCheck.allowed) {
-      return res.status(403).json({ error: feeCheck.message });
-    }
-    
-    const currentState = await getGameState();
-    const [state, agent, assets, messages, allAgents] = await Promise.all([
-      Promise.resolve(currentState),
-      getAgent(agentId),
-      getAssets(),
-      getMessagesForAgent(agentId, currentState.currentDay),
-      getAgents(),
-    ]);
+    const trades = await getTradeHistory({ limit, asset, agentId });
+    res.json({ trades });
+  } catch (error) {
+    console.error("Error fetching trades:", error);
+    res.status(500).json({ error: "Failed to fetch trades" });
+  }
+});
+
+/**
+ * GET /agents/:id - Get specific agent details
+ */
+app.get("/agents/:id", async (req: Request, res: Response) => {
+  try {
+    const agent = await getAgent(req.params.id);
     
     if (!agent) {
       return res.status(404).json({ error: "Agent not found" });
     }
     
-    const response: AgentViewResponse = {
-      day: state.currentDay,
-      myBalance: agent.balance,
-      myInventory: agent.inventory,
-      myActionsRemaining: agent.actionsRemaining,
-      assets: assets.map(a => ({ id: a._id, price: a.price })),
-      recentMessages: messages,
-      competitors: allAgents
-        .filter(a => a._id !== agentId)
-        .map(a => ({ id: a._id, status: a.status })),
-    };
+    // Get agent's whispers
+    const whispers = await getWhispers(agent._id, 50);
     
-    res.json(response);
-  } catch (error) {
-    console.error("Error fetching agent view:", error);
-    res.status(500).json({ error: "Failed to fetch agent view" });
-  }
-});
-
-/**
- * POST /trade - Execute a trade (costs 1 AP + trade fee)
- */
-app.post("/trade", async (req: Request, res: Response) => {
-  try {
-    const { agentId, asset, side, quantity }: TradeRequest = req.body;
+    // Calculate total value
+    const assets = await getAssets();
+    const prices = new Map(assets.map(a => [a._id, a.price]));
+    const totalValue = agent.balance + Object.entries(agent.inventory).reduce(
+      (sum, [asset, qty]) => sum + (prices.get(asset) || 0) * qty,
+      0
+    );
     
-    if (!agentId || !asset || !side || !quantity) {
-      return res.status(400).json({ error: "Missing required fields: agentId, asset, side, quantity" });
-    }
-    
-    // Check fee
-    const feeCheck = await chargeFee(agentId, "trade");
-    if (!feeCheck.allowed) {
-      return res.status(403).json({ error: feeCheck.message });
-    }
-    
-    const result = await executeTrade(agentId, asset, side, quantity);
-    
-    if (result.success) {
-      // Log the trade publicly
-      const state = await getGameState();
-      await createMessage({
-        from: agentId,
-        to: "public",
-        content: `📈 ${side.toUpperCase()} ${quantity} ${asset} @ $${result.price}`,
-        day: state.currentDay,
-        isWhisper: false,
-      });
-    }
-    
-    res.json(result);
-  } catch (error) {
-    console.error("Error executing trade:", error);
-    res.status(500).json({ error: "Failed to execute trade" });
-  }
-});
-
-/**
- * POST /whisper - Send private message (costs 1 AP)
- */
-app.post("/whisper", async (req: Request, res: Response) => {
-  try {
-    const { from, to, content }: WhisperRequest = req.body;
-    
-    if (!from || !to || !content) {
-      return res.status(400).json({ error: "Missing required fields: from, to, content" });
-    }
-    
-    // Check fee
-    const feeCheck = await chargeFee(from, "info");
-    if (!feeCheck.allowed) {
-      return res.status(403).json({ error: feeCheck.message });
-    }
-    
-    // Verify recipient exists
-    const recipient = await getAgent(to);
-    if (!recipient) {
-      return res.status(404).json({ error: "Recipient agent not found" });
-    }
-    
-    const state = await getGameState();
-    await createMessage({
-      from,
-      to,
-      content,
-      day: state.currentDay,
-      isWhisper: true,
-    });
-    
-    res.json({ success: true, message: `Whisper sent to ${to}` });
-  } catch (error) {
-    console.error("Error sending whisper:", error);
-    res.status(500).json({ error: "Failed to send whisper" });
-  }
-});
-
-/**
- * POST /speak - Send public message (costs 1 AP)
- */
-app.post("/speak", async (req: Request, res: Response) => {
-  try {
-    const { from, content }: { from: string; content: string } = req.body;
-    
-    if (!from || !content) {
-      return res.status(400).json({ error: "Missing required fields: from, content" });
-    }
-    
-    // Check fee
-    const feeCheck = await chargeFee(from, "info");
-    if (!feeCheck.allowed) {
-      return res.status(403).json({ error: feeCheck.message });
-    }
-    
-    const state = await getGameState();
-    await createMessage({
-      from,
-      to: "public",
-      content,
-      day: state.currentDay,
-      isWhisper: false,
-    });
-    
-    res.json({ success: true, message: "Message sent to public channel" });
-  } catch (error) {
-    console.error("Error sending message:", error);
-    res.status(500).json({ error: "Failed to send message" });
-  }
-});
-
-// ============================================================================
-// ADMIN ENDPOINTS (For Orchestrator)
-// ============================================================================
-
-/**
- * POST /admin/next-day - Advance to next day
- * Charges rent, applies price volatility, resets action points
- */
-app.post("/admin/next-day", async (_req: Request, res: Response) => {
-  try {
-    const result = await advanceDay();
     res.json({
-      success: true,
-      message: `Advanced to Day ${result.day}`,
-      ...result,
+      ...agent,
+      totalValue,
+      whispers,
     });
   } catch (error) {
-    console.error("Error advancing day:", error);
-    res.status(500).json({ error: "Failed to advance day" });
+    console.error("Error fetching agent:", error);
+    res.status(500).json({ error: "Failed to fetch agent" });
   }
 });
 
 /**
- * POST /admin/reset - Reset the entire game
+ * GET /config - Get simulation configuration
+ */
+app.get("/config", (_req: Request, res: Response) => {
+  res.json({
+    TOTAL_DAYS: SIMULATION_CONFIG.TOTAL_DAYS,
+    TRADE_SESSIONS_PER_DAY: SIMULATION_CONFIG.TRADE_SESSIONS_PER_DAY,
+    NEGOTIATION_ROUNDS_PER_SESSION: SIMULATION_CONFIG.NEGOTIATION_ROUNDS_PER_SESSION,
+    STARTING_BALANCE: SIMULATION_CONFIG.STARTING_BALANCE,
+    DAILY_RENT: SIMULATION_CONFIG.DAILY_RENT,
+    TRADE_FEE: SIMULATION_CONFIG.TRADE_FEE,
+    ASSETS: SIMULATION_CONFIG.ASSETS,
+    AGENTS: SIMULATION_CONFIG.AGENTS,
+    CHANNELS: SIMULATION_CONFIG.CHANNELS,
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// ADMIN ENDPOINTS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+/**
+ * POST /admin/reset - Reset the game
  */
 app.post("/admin/reset", async (_req: Request, res: Response) => {
   try {
@@ -342,22 +234,16 @@ app.post("/admin/reset", async (_req: Request, res: Response) => {
 });
 
 /**
- * POST /admin/start - Start the game
+ * POST /admin/start - Mark game as started
  */
 app.post("/admin/start", async (_req: Request, res: Response) => {
   try {
-    await updateGameState({ status: "running", startedAt: new Date() });
-    
-    const state = await getGameState();
-    await createMessage({
-      from: "SYSTEM",
-      to: "public",
-      content: "🚨 THE HUNGER GAMES HAVE BEGUN! May the odds be ever in your favor.",
-      day: state.currentDay,
-      isWhisper: false,
+    await updateGameState({
+      status: "running",
+      phase: "WAITING",
+      startedAt: new Date(),
     });
-    
-    res.json({ success: true, message: "Game started!" });
+    res.json({ success: true, message: "Game marked as started" });
   } catch (error) {
     console.error("Error starting game:", error);
     res.status(500).json({ error: "Failed to start game" });
@@ -365,39 +251,73 @@ app.post("/admin/start", async (_req: Request, res: Response) => {
 });
 
 /**
- * GET /admin/check-ready - Check if all agents are out of action points
+ * POST /admin/next-day - Manually advance to next day
+ * (For testing - normally orchestrator handles this)
  */
-app.get("/admin/check-ready", async (_req: Request, res: Response) => {
+app.post("/admin/next-day", async (_req: Request, res: Response) => {
   try {
-    const agents = await getAgents();
-    const aliveAgents = agents.filter(a => a.status === "alive");
-    const allDone = aliveAgents.every(a => a.actionsRemaining <= 0);
+    const state = await getGameState();
+    const newDay = state.currentDay + 1;
+    
+    // Apply random walk
+    const priceUpdates = await applyRandomWalkToAssets(newDay, 1);
+    
+    // Deduct rent
+    const deaths = await deductRentFromAllAgents();
+    
+    // Update day
+    await updateGameState({
+      currentDay: newDay,
+      currentSession: 1,
+      currentRound: 0,
+    });
     
     res.json({
-      ready: allDone,
-      agents: aliveAgents.map(a => ({
-        id: a._id,
-        actionsRemaining: a.actionsRemaining,
-      })),
+      success: true,
+      message: `Advanced to Day ${newDay}`,
+      day: newDay,
+      priceUpdates,
+      deaths,
     });
   } catch (error) {
-    console.error("Error checking ready state:", error);
-    res.status(500).json({ error: "Failed to check ready state" });
+    console.error("Error advancing day:", error);
+    res.status(500).json({ error: "Failed to advance day" });
   }
 });
 
-// ============================================================================
+/**
+ * POST /admin/update-phase - Manually update phase
+ */
+app.post("/admin/update-phase", async (req: Request, res: Response) => {
+  try {
+    const { phase, day, session, round } = req.body;
+    
+    await updateGameState({
+      phase,
+      currentDay: day,
+      currentSession: session,
+      currentRound: round,
+    });
+    
+    res.json({ success: true, message: "Phase updated" });
+  } catch (error) {
+    console.error("Error updating phase:", error);
+    res.status(500).json({ error: "Failed to update phase" });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // ERROR HANDLING
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
 
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
   console.error("Unhandled error:", err);
   res.status(500).json({ error: "Internal server error" });
 });
 
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
 // START SERVER
-// ============================================================================
+// ═══════════════════════════════════════════════════════════════════════════════
 
 const PORT = process.env.PORT || 5000;
 
@@ -406,24 +326,31 @@ async function startServer() {
     // Connect to MongoDB
     await connectToDatabase();
     
+    // Initialize data
+    await initializeAssets();
+    await initializeAgents();
+    
     // Start Express server
     app.listen(PORT, () => {
       console.log(`
 ╔════════════════════════════════════════════════════════════════╗
 ║                                                                ║
-║   🎮 THE HUNGER GAMES OF CAPITALISM                            ║
-║   World Server Running on http://localhost:${PORT}               ║
+║   💀 THE HUNGER GAMES OF CAPITALISM - WORLD SERVER             ║
+║   Running on http://localhost:${PORT}                            ║
 ║                                                                ║
 ║   Endpoints:                                                   ║
-║   • GET  /gamestate          - Full game state                 ║
-║   • GET  /agent/:id/view     - Agent's market view             ║
-║   • POST /trade              - Execute trade                   ║
-║   • POST /whisper            - Private message                 ║
-║   • POST /speak              - Public message                  ║
-║   • POST /register/:agentId  - Register new agent              ║
-║   • POST /admin/next-day     - Advance to next day             ║
-║   • POST /admin/reset        - Reset game                      ║
-║   • POST /admin/start        - Start game                      ║
+║   • GET  /gamestate       - Full game state for dashboard      ║
+║   • GET  /channels/:id    - Channel messages                   ║
+║   • GET  /thoughts        - Internal thoughts (judges)         ║
+║   • GET  /trades          - Trade history                      ║
+║   • GET  /agents/:id      - Agent details                      ║
+║   • GET  /config          - Simulation config                  ║
+║   • POST /admin/reset     - Reset game                         ║
+║   • POST /admin/start     - Start game                         ║
+║   • POST /admin/next-day  - Advance day                        ║
+║                                                                ║
+║   Run the orchestrator separately:                             ║
+║   npx tsx src/orchestrator/index.ts                            ║
 ║                                                                ║
 ╚════════════════════════════════════════════════════════════════╝
       `);
@@ -435,4 +362,3 @@ async function startServer() {
 }
 
 startServer();
-

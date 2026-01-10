@@ -1,0 +1,2036 @@
+===== FILE: ./daemo-engine/src/diagnostic.ts =====
+/**
+ * Diagnostic Script for Daemo Node SDK Metadata Issues
+ *
+ * Run this script to verify that TypeScript decorator metadata is being emitted correctly.
+ *
+ * Usage: ts-node diagnostic.ts
+ */
+
+import "reflect-metadata";
+
+// Test decorator
+function TestDecorator(): MethodDecorator {
+  return (
+    target: any,
+    propertyKey: string | symbol,
+    descriptor: PropertyDescriptor,
+  ) => {
+    console.log(
+      `\n=== Decorator called for method: ${String(propertyKey)} ===`,
+    );
+    return descriptor;
+  };
+}
+
+// Test class with various method signatures
+class TestClass {
+  @TestDecorator()
+  simpleMethod(name: string, age: number): string {
+    return `${name} is ${age}`;
+  }
+
+  @TestDecorator()
+  async asyncMethod(id: string): Promise<{ id: string; data: any }> {
+    return { id, data: {} };
+  }
+
+  @TestDecorator()
+  optionalParamsMethod(required: string, optional?: number): void {}
+
+  @TestDecorator()
+  noParamsMethod(): boolean {
+    return true;
+  }
+}
+
+console.log("=== Daemo SDK Metadata Diagnostics ===\n");
+
+// Check if reflect-metadata is loaded
+console.log("✓ reflect-metadata imported successfully");
+
+const prototype = TestClass.prototype;
+const methodNames = [
+  "simpleMethod",
+  "asyncMethod",
+  "optionalParamsMethod",
+  "noParamsMethod",
+];
+
+console.log("\n=== Testing Metadata Extraction ===\n");
+
+for (const methodName of methodNames) {
+  console.log(`\nMethod: ${methodName}`);
+  console.log("─".repeat(50));
+
+  // Test parameter types
+  const paramTypes = Reflect.getMetadata(
+    "design:paramtypes",
+    prototype,
+    methodName,
+  );
+  console.log("Parameter types:", paramTypes);
+
+  if (paramTypes && paramTypes.length > 0) {
+    console.log("  ✓ Parameters detected:");
+    paramTypes.forEach((type: any, index: number) => {
+      console.log(`    [${index}] ${type.name || type}`);
+    });
+  } else {
+    console.log("  ✗ NO PARAMETERS DETECTED - This is the problem!");
+  }
+
+  // Test return type
+  const returnType = Reflect.getMetadata(
+    "design:returntype",
+    prototype,
+    methodName,
+  );
+  console.log("Return type:", returnType);
+
+  if (returnType) {
+    console.log(`  ✓ Return type: ${returnType.name || returnType}`);
+  } else {
+    console.log("  ✗ NO RETURN TYPE DETECTED - This is a problem!");
+  }
+
+  // Test with bound method (simulating what SDK does)
+  const instance = new TestClass();
+  const boundMethod = (instance as any)[methodName].bind(instance);
+
+  console.log("\nTesting with bound method (what SDK does):");
+  const boundParamTypes = Reflect.getMetadata("design:paramtypes", boundMethod);
+  const boundReturnType = Reflect.getMetadata("design:returntype", boundMethod);
+
+  console.log("  Bound method param types:", boundParamTypes || "undefined ✗");
+  console.log("  Bound method return type:", boundReturnType || "undefined ✗");
+
+  if (!boundParamTypes && !boundReturnType) {
+    console.log("  ⚠ Metadata NOT available on bound function (expected)");
+    console.log(
+      "  ℹ This is why we must read from prototype with method name!",
+    );
+  }
+}
+
+console.log("\n\n=== Configuration Check ===\n");
+
+try {
+  const fs = require("fs");
+  const path = require("path");
+
+  const tsconfigPath = path.join(process.cwd(), "tsconfig.json");
+
+  if (fs.existsSync(tsconfigPath)) {
+    const tsconfig = JSON.parse(fs.readFileSync(tsconfigPath, "utf8"));
+    const compilerOptions = tsconfig.compilerOptions || {};
+
+    console.log("tsconfig.json found:");
+    console.log(
+      `  experimentalDecorators: ${compilerOptions.experimentalDecorators}`,
+    );
+    console.log(
+      `  emitDecoratorMetadata: ${compilerOptions.emitDecoratorMetadata}`,
+    );
+
+    if (!compilerOptions.experimentalDecorators) {
+      console.log("\n  ✗ ERROR: experimentalDecorators is not enabled!");
+      console.log("  Add this to tsconfig.json compilerOptions:");
+      console.log('    "experimentalDecorators": true');
+    }
+
+    if (!compilerOptions.emitDecoratorMetadata) {
+      console.log("\n  ✗ ERROR: emitDecoratorMetadata is not enabled!");
+      console.log("  Add this to tsconfig.json compilerOptions:");
+      console.log('    "emitDecoratorMetadata": true');
+    }
+
+    if (
+      compilerOptions.experimentalDecorators &&
+      compilerOptions.emitDecoratorMetadata
+    ) {
+      console.log("\n  ✓ TypeScript configuration looks correct!");
+    }
+  } else {
+    console.log("✗ tsconfig.json not found in current directory");
+  }
+} catch (error) {
+  console.log("Could not read tsconfig.json:", error);
+}
+
+console.log("\n=== Summary ===\n");
+console.log(
+  "If you see 'NO PARAMETERS DETECTED' or 'NO RETURN TYPE DETECTED' above,",
+);
+console.log(
+  "then your TypeScript configuration is not emitting decorator metadata.",
+);
+console.log("\nRequired tsconfig.json settings:");
+console.log("{");
+console.log('  "compilerOptions": {');
+console.log('    "experimentalDecorators": true,');
+console.log('    "emitDecoratorMetadata": true,');
+console.log('    "target": "ES2017" // or higher');
+console.log("  }");
+console.log("}");
+console.log("\nAfter fixing tsconfig.json, rebuild your project completely:");
+console.log("  rm -rf dist/");
+console.log("  npm run build");
+
+===== FILE: ./daemo-engine/src/decorators/daemo-function.ts =====
+// ./daemo-sdk-node/src/decorators/daemo-function.ts
+
+import "reflect-metadata";
+import { FunctionMetadata } from "../types/metadata";
+
+// --- NEW: Schema Decorator and Types ---
+
+const DAEMO_SCHEMA_KEY = Symbol("daemoSchema");
+
+/**
+ * Defines the structure for a property within a Daemo schema.
+ */
+export interface SchemaProperty {
+  type: "string" | "number" | "boolean" | "object" | "array" | "any";
+  description: string;
+  required?: boolean;
+  format?: "date-time"; // For ISO date strings
+  items?: SchemaProperty; // Used when type is 'array'
+  properties?: { [key: string]: SchemaProperty }; // Used when type is 'object'
+}
+
+/**
+ * The developer-friendly schema definition object passed to the @DaemoSchema decorator.
+ */
+export interface SchemaDefinition {
+  description?: string;
+  properties: { [key: string]: SchemaProperty };
+}
+
+/**
+ * Decorator to attach a detailed, explicit schema to a class.
+ * This schema is used for generating the function interface for the AI agent.
+ * @param schema The detailed definition of the class properties.
+ */
+export function DaemoSchema(schema: SchemaDefinition): ClassDecorator {
+  return (target: Function) => {
+    Reflect.defineMetadata(DAEMO_SCHEMA_KEY, schema, target);
+  };
+}
+
+/**
+ * Retrieves the schema definition attached to a class by the @DaemoSchema decorator.
+ */
+export function getDaemoSchema(target: any): SchemaDefinition | undefined {
+  return Reflect.getMetadata(DAEMO_SCHEMA_KEY, target);
+}
+
+// --- EXISTING DECORATORS ---
+
+const DAEMO_FUNCTION_KEY = Symbol("daemoFunction");
+const DAEMO_PARAMETER_KEY = Symbol("daemoParameter");
+
+/**
+ * Decorator to mark a method as a Daemo function
+ * @param metadata Function metadata including description, examples, tags, etc.
+ */
+export function DaemoFunction(
+  metadata: FunctionMetadata = {},
+): MethodDecorator {
+  return (
+    target: any,
+    propertyKey: string | symbol,
+    descriptor: PropertyDescriptor,
+  ) => {
+    Reflect.defineMetadata(DAEMO_FUNCTION_KEY, metadata, target, propertyKey);
+    return descriptor;
+  };
+}
+
+/**
+ * Decorator to add description to a parameter
+ * @param description Parameter description
+ */
+export function ParameterDescription(description: string): ParameterDecorator {
+  return (
+    target: any,
+    propertyKey: string | symbol | undefined,
+    parameterIndex: number,
+  ) => {
+    const existingParameters: Map<number, string> =
+      Reflect.getMetadata(DAEMO_PARAMETER_KEY, target, propertyKey!) ||
+      new Map();
+    existingParameters.set(parameterIndex, description);
+    Reflect.defineMetadata(
+      DAEMO_PARAMETER_KEY,
+      existingParameters,
+      target,
+      propertyKey!,
+    );
+  };
+}
+
+/**
+ * Decorator to mark a parameter for context injection
+ * @param key The context key to inject
+ */
+export function FromDaemoContext(key: string): ParameterDecorator {
+  return (
+    target: any,
+    propertyKey: string | symbol | undefined,
+    parameterIndex: number,
+  ) => {
+    const contextKey = `${String(propertyKey)}_context_${parameterIndex}`;
+    Reflect.defineMetadata(contextKey, key, target);
+  };
+}
+
+/**
+ * Get function metadata from a method
+ */
+export function getDaemoFunctionMetadata(
+  target: any,
+  propertyKey: string,
+): FunctionMetadata | undefined {
+  return Reflect.getMetadata(DAEMO_FUNCTION_KEY, target, propertyKey);
+}
+
+/**
+ * Get parameter descriptions from a method
+ */
+export function getParameterDescriptions(
+  target: any,
+  propertyKey: string,
+): Map<number, string> {
+  return (
+    Reflect.getMetadata(DAEMO_PARAMETER_KEY, target, propertyKey) || new Map()
+  );
+}
+
+/**
+ * Check if a method has the DaemoFunction decorator
+ */
+export function hasDaemoFunction(target: any, propertyKey: string): boolean {
+  return Reflect.hasMetadata(DAEMO_FUNCTION_KEY, target, propertyKey);
+}
+
+/**
+ * Get all methods with DaemoFunction decorator from a class
+ */
+export function getDaemoFunctions(target: any): string[] {
+  const prototype = target.prototype || target;
+  const methods: string[] = [];
+
+  for (const propertyKey of Object.getOwnPropertyNames(prototype)) {
+    if (propertyKey === "constructor") continue;
+
+    const descriptor = Object.getOwnPropertyDescriptor(prototype, propertyKey);
+    if (descriptor && typeof descriptor.value === "function") {
+      if (hasDaemoFunction(prototype, propertyKey)) {
+        methods.push(propertyKey);
+      }
+    }
+  }
+
+  return methods;
+}
+
+===== FILE: ./daemo-engine/src/utils/schema-generator.ts =====
+import "reflect-metadata";
+import { getDaemoSchema, SchemaProperty } from "../decorators/daemo-function";
+
+/**
+ * Builds a full JSON Schema from a class decorated with @DaemoSchema.
+ * This is the core function that translates the developer-friendly schema into a valid JSON Schema.
+ */
+function buildSchemaFromDecorator(type: any): any {
+  const schemaDef = getDaemoSchema(type);
+  if (!schemaDef) return null;
+
+  const schema: any = {
+    type: "object",
+    title: type.name,
+    description: schemaDef.description || `Schema for ${type.name}`,
+    properties: {},
+    required: [],
+  };
+
+  for (const [key, prop] of Object.entries(schemaDef.properties)) {
+    const propType = Reflect.getMetadata("design:type", type.prototype, key);
+
+    const propSchema: any = { description: prop.description };
+
+    if (prop.type === "array") {
+      propSchema.type = "array";
+      // We assume `items` refers to another decorated DTO.
+      // The `arrayElementType` on `@DaemoFunction` is the primary way to specify array types.
+      // This part handles arrays of primitives defined inside a @DaemoSchema.
+      if (prop.items) {
+        propSchema.items = {
+          type: prop.items.type,
+          description: prop.items.description,
+        };
+      }
+    } else if (prop.type === "object" && propType && getDaemoSchema(propType)) {
+      // If the property is an object AND its type is another decorated DTO, create a reference.
+      propSchema["$ref"] = `#/definitions/${propType.name}`;
+    } else {
+      // Handle primitives or inline objects
+      propSchema.type = prop.type;
+      if (prop.format) {
+        propSchema.format = prop.format;
+      }
+      if (prop.properties) {
+        // This handles simple, non-referential inline objects.
+        propSchema.properties = Object.fromEntries(
+          Object.entries(prop.properties).map(([k, v]) => [
+            k,
+            { type: v.type, description: v.description },
+          ]),
+        );
+      }
+    }
+
+    schema.properties[key] = propSchema;
+
+    if (prop.required) {
+      schema.required.push(key);
+    }
+  }
+
+  if (schema.required.length === 0) {
+    delete schema.required;
+  }
+
+  return schema;
+}
+
+/**
+ * Generates a JSON schema reference for a TypeScript type.
+ * If the type is decorated, it returns a $ref. Otherwise, it returns a primitive type.
+ */
+export function generateSchema(
+  type: any,
+  definitions: Record<string, any>,
+): any {
+  if (!type) return { title: "any" };
+
+  // If it's a decorated DTO, always use a reference.
+  if (getDaemoSchema(type)) {
+    return { $ref: `#/definitions/${type.name}` };
+  }
+
+  // Fallback for primitives and built-in types.
+  if (type === String) return { type: "string", title: "string" };
+  if (type === Number) return { type: "number", title: "number" };
+  if (type === Boolean) return { type: "boolean", title: "boolean" };
+  if (type === Date)
+    return { type: "string", format: "date-time", title: "Date" };
+  if (type === Promise || type.name === "Promise")
+    return { title: "Promise<any>" };
+  if (type === Array)
+    return { type: "array", items: { title: "any" }, title: "any[]" };
+  if (type === Object) return { type: "object", title: "any" };
+
+  return { title: "any" };
+}
+
+/**
+ * Recursively discovers all classes decorated with @DaemoSchema from a starting type.
+ */
+export function discoverTypes(type: any, discovered: Set<any>): void {
+  if (!type || typeof type !== "function" || discovered.has(type)) {
+    return;
+  }
+
+  const schemaDef = getDaemoSchema(type);
+  if (!schemaDef) {
+    return; // Only process decorated types
+  }
+
+  discovered.add(type);
+
+  // Introspect properties to find more decorated types
+  for (const key of Object.keys(schemaDef.properties)) {
+    if (type.prototype) {
+      const propType = Reflect.getMetadata("design:type", type.prototype, key);
+      if (propType) {
+        discoverTypes(propType, discovered);
+      }
+    }
+  }
+}
+
+/**
+ * Builds the complete `definitions` map for the SessionData object.
+ */
+export function buildDefinitions(types: Set<any>): Record<string, any> {
+  const definitions: Record<string, any> = {};
+  const sortedTypes = Array.from(types).sort((a, b) =>
+    (a.name || "").localeCompare(b.name || ""),
+  );
+
+  for (const type of sortedTypes) {
+    const schema = buildSchemaFromDecorator(type);
+    if (schema) {
+      definitions[type.name] = schema;
+    }
+  }
+  return definitions;
+}
+
+===== FILE: ./daemo-engine/src/utils/type-utils.ts =====
+/**
+ * Utility functions for TypeScript type extraction and conversion
+ */
+
+/**
+ * Convert a JavaScript/TypeScript type to a string representation
+ */
+export function getTypeString(value: any): string {
+  if (value === null) return "null";
+  if (value === undefined) return "undefined";
+
+  const type = typeof value;
+
+  if (type === "object") {
+    if (Array.isArray(value)) {
+      if (value.length > 0) {
+        const elementType = getTypeString(value[0]);
+        return `${elementType}[]`;
+      }
+      return "any[]";
+    }
+    if (value instanceof Date) return "Date";
+    return "object";
+  }
+
+  return type;
+}
+
+/**
+ * Extract parameter types from a function using TypeScript metadata
+ */
+export function getParameterTypes(target: any, propertyKey: string): any[] {
+  const types =
+    Reflect.getMetadata("design:paramtypes", target, propertyKey) || [];
+  return types;
+}
+
+/**
+ * Extract return type from a function using TypeScript metadata
+ */
+export function getReturnType(target: any, propertyKey: string): any {
+  return Reflect.getMetadata("design:returntype", target, propertyKey);
+}
+
+/**
+ * Get TypeScript type name from constructor
+ */
+export function getTypeName(type: any): string {
+  if (!type || type === Object) return "any";
+
+  // Handle primitive types
+  if (type === String) return "string";
+  if (type === Number) return "number";
+  if (type === Boolean) return "boolean";
+  if (type === Date) return "Date";
+  if (type === Array) return "any[]";
+
+  // Handle Promise
+  if (type.name === "Promise") return "Promise<any>";
+
+  // Return the class name
+  return type.name || "any";
+}
+
+/**
+ * Check if a function is async
+ */
+export function isAsyncFunction(fn: Function): boolean {
+  return fn.constructor.name === "AsyncFunction";
+}
+
+/**
+ * Extract the actual return type from async functions
+ */
+export function getActualReturnType(returnType: any): string {
+  if (!returnType) return "any";
+
+  const typeName = getTypeName(returnType);
+
+  if (typeName.startsWith("Promise<")) {
+    return typeName.substring(8, typeName.length - 1);
+  }
+
+  return typeName;
+}
+
+/**
+ * Convert camelCase to PascalCase
+ */
+export function toPascalCase(str: string): string {
+  return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+/**
+ * Convert PascalCase to camelCase
+ */
+export function toCamelCase(str: string): string {
+  return str.charAt(0).toLowerCase() + str.slice(1);
+}
+
+/**
+ * Check if a string is a valid TypeScript identifier
+ */
+export function isValidTypeScriptIdentifier(name: string): boolean {
+  return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name);
+}
+
+===== FILE: ./daemo-engine/src/utils/proto-loader.ts =====
+/**
+ * Proto loader utility
+ */
+
+import * as grpc from "@grpc/grpc-js";
+import * as protoLoader from "@grpc/proto-loader";
+import * as path from "path";
+
+const PROTO_PATH = path.join(__dirname, "../proto/daemo.proto");
+
+const packageDefinition = protoLoader.loadSync(PROTO_PATH, {
+  keepCase: true,
+  longs: String,
+  enums: String,
+  defaults: true,
+  oneofs: true,
+});
+
+export const daemoProto: any =
+  grpc.loadPackageDefinition(packageDefinition).daemo;
+
+export { grpc };
+
+===== FILE: ./daemo-engine/src/types/results.ts =====
+/**
+ * Result types for Daemo operations
+ */
+
+export interface ToolCallInfo {
+  toolName: string;
+  parametersJson: string;
+  resultJson?: string;
+  success: boolean;
+  errorMessage?: string;
+  executionTimeMs: number;
+}
+
+export interface QueryResult {
+  success: boolean;
+  response: string;
+  errorMessage?: string;
+  threadId?: string;
+  toolInteractions: ToolCallInfo[];
+  executionTimeMs: number;
+}
+
+export enum QueryStreamEventType {
+  Thought = "thought",
+  ToolCall = "tool_call",
+  ToolResult = "tool_result",
+  PartialResponseChunk = "partial_response_chunk",
+  FinalResponse = "final_response",
+  Error = "error",
+}
+
+export interface QueryStreamEvent {
+  type: QueryStreamEventType;
+  data:
+    | string
+    | ToolCallInfo
+    | QueryResult
+    | { toolCall: ToolCallInfo; toolResult: ToolCallInfo };
+}
+
+export interface ThreadInfo {
+  threadId: string;
+  createdAt: Date;
+  updatedAt: Date;
+  messageCount: number;
+  dataCount: number;
+  memorySizeBytes: number;
+  sessionId?: string;
+  lastUserMessage?: string;
+}
+
+export interface ThreadMessage {
+  id: string;
+  timestamp: Date;
+  role: string;
+  content: string;
+}
+
+export interface CreateThreadResult {
+  success: boolean;
+  threadId?: string;
+  errorMessage?: string;
+}
+
+export interface ListThreadsResult {
+  success: boolean;
+  threads: ThreadInfo[];
+  errorMessage?: string;
+}
+
+export interface GetThreadResult {
+  success: boolean;
+  thread?: ThreadInfo;
+  recentMessages: ThreadMessage[];
+  errorMessage?: string;
+}
+
+export interface DeleteThreadResult {
+  success: boolean;
+  errorMessage?: string;
+}
+
+===== FILE: ./daemo-engine/src/types/metadata.ts =====
+import { z } from "zod";
+/**
+ * Enhanced Metadata types with explicit return type support
+ * Replace your current types/metadata.ts with this
+ */
+
+export interface ParameterMetadata {
+  name: string;
+  description?: string;
+  type: any; // Holds the type constructor for schema generation
+  isOptional: boolean;
+  defaultValue?: any;
+  examples?: string[];
+  contextKey?: string; // For context injection
+}
+
+export interface FunctionMetadata {
+  description?: string;
+  examples?: string[];
+  tags?: string[];
+  category?: string;
+  roles?: string[]; // Role-based access control
+  inputSchema?: z.ZodType<any, any>;
+  outputSchema?: z.ZodType<any, any>;
+}
+
+export interface DaemoFunction {
+  name: string;
+  handler: Function;
+  description: string;
+  examples: string[];
+  tags: string[];
+  category: string;
+  roles: string[];
+  inputSchema: z.ZodType<any, any>;
+  outputSchema: z.ZodType<any, any>;
+}
+
+// This is the structure that gets serialized and sent to the Rust engine.
+// Note the PascalCase properties to match the Rust serde configuration.
+export interface SessionData {
+  Port: number;
+  ServiceName: string;
+  SystemPrompt: string;
+  Functions: Array<{
+    Name: string;
+    Description: string;
+    Examples: string[];
+    Tags: string[];
+    Category: string;
+    ReturnDescription: string;
+    Roles: string[];
+    Parameters: Array<{
+      name: string;
+      description: string;
+      schema: any; // JSON Schema object for the parameter
+      required: boolean;
+      defaultValue?: any;
+      examples?: string[];
+      contextKey?: string;
+    }>;
+    ReturnType: any; // JSON Schema object for the return value
+  }>;
+  Definitions: Record<string, any>;
+}
+
+===== FILE: ./daemo-engine/src/types/config.ts =====
+/**
+ * Configuration types for Daemo SDK
+ */
+import { QueryStreamEvent } from "./results";
+
+export interface DaemoHostedOptions {
+  daemoGatewayUrl?: string;
+  agentApiKey?: string;
+  mongodb?: MongoDbConfig;
+  localFile?: LocalFileConfig;
+}
+
+export interface StreamCallbacks {
+  onData: (data: QueryStreamEvent) => void;
+  onError: (error: Error) => void;
+  onEnd: () => void;
+}
+
+export interface DaemoClientOptions {
+  daemoAgentUrl?: string;
+  agentApiKey?: string;
+}
+
+export interface LlmConfig {
+  provider: string;
+  apiKey?: string;
+  endpoint?: string;
+  model?: string;
+  maxTokens?: number;
+}
+
+export interface MongoDbConfig {
+  connectionString: string;
+  databaseName: string;
+}
+
+export interface LocalFileConfig {
+  basePath?: string;
+}
+
+export interface StorageConfig {
+  mongodb?: MongoDbConfig;
+  localFile?: LocalFileConfig;
+}
+
+===== FILE: ./daemo-engine/src/connection/grpc-manager.ts =====
+import { daemoProto, grpc } from "../utils/proto-loader";
+import { credentials } from "@grpc/grpc-js";
+import * as fs from "fs";
+import * as path from "path";
+
+class GrpcManager {
+  private static instance: GrpcManager;
+
+  private gatewayClient: any | null = null;
+  private agentClient: any | null = null;
+
+  private gatewayUrl: string = "localhost:50052";
+  private agentUrl: string = "localhost:50052";
+
+  private constructor() {}
+
+  public static getInstance(): GrpcManager {
+    if (!GrpcManager.instance) {
+      GrpcManager.instance = new GrpcManager();
+    }
+    return GrpcManager.instance;
+  }
+
+  public configure(gatewayUrl: string, agentUrl: string) {
+    this.gatewayUrl = gatewayUrl;
+    this.agentUrl = agentUrl;
+    this.gatewayClient = null;
+    this.agentClient = null;
+  }
+
+  private parseGrpcTarget(url: string): string {
+    try {
+      const parsed = new URL(url);
+      return `${parsed.hostname}:${parsed.port}`;
+    } catch (error) {
+      return url.replace(/^https?:\/\//, "");
+    }
+  }
+
+  private createCredentials(url: string): grpc.ChannelCredentials {
+    const isSecure = url.startsWith("https://");
+    if (isSecure) {
+      console.log("[Daemo SDK] Creating secure SSL credentials.");
+
+      const caCertB64 = process.env.TLS_CA_CERT_B64;
+      if (caCertB64) {
+        console.log(
+          "[Daemo SDK] Creating SSL credentials using Root CA from environment variable.",
+        );
+        const rootCert = Buffer.from(caCertB64, "base64");
+        return credentials.createSsl(rootCert);
+      }
+
+      try {
+        const rootCertPath = path.resolve(process.cwd(), "ca.pem");
+        if (fs.existsSync(rootCertPath)) {
+          console.log(
+            `[Daemo SDK] Creating SSL credentials using ca.pem file from ${rootCertPath}`,
+          );
+          const rootCert = fs.readFileSync(rootCertPath);
+          return credentials.createSsl(rootCert);
+        }
+      } catch (e) {
+        // Ignore if file doesn't exist and fall through
+      }
+
+      console.warn(
+        "[Daemo SDK] No custom CA found. Falling back to default system SSL credentials. This may fail if the server uses a self-signed or private CA.",
+      );
+      return credentials.createSsl();
+    }
+    return credentials.createInsecure();
+  }
+
+  public getGatewayClient(): any {
+    if (!this.gatewayClient) {
+      const target = this.parseGrpcTarget(this.gatewayUrl);
+      const creds = this.createCredentials(this.gatewayUrl);
+      this.gatewayClient = new daemoProto.DaemoGateway(target, creds, {
+        "grpc.keepalive_time_ms": 30000,
+        "grpc.keepalive_timeout_ms": 10000,
+        "grpc.keepalive_permit_without_calls": 1,
+      });
+    }
+    return this.gatewayClient;
+  }
+
+  public getAgentClient(): any {
+    if (!this.agentClient) {
+      const target = this.parseGrpcTarget(this.agentUrl);
+      const creds = this.createCredentials(this.agentUrl);
+      this.agentClient = new daemoProto.DaemoAgent(target, creds);
+    }
+    return this.agentClient;
+  }
+
+  public resetClients(): void {
+    if (this.gatewayClient) {
+      this.gatewayClient.close();
+      this.gatewayClient = null;
+    }
+    if (this.agentClient) {
+      this.agentClient.close();
+      this.agentClient = null;
+    }
+    console.log("[Daemo SDK] gRPC clients have been reset.");
+  }
+}
+
+export const grpcManager = GrpcManager.getInstance();
+
+===== FILE: ./daemo-engine/src/connection/daemo-client.ts =====
+/**
+ * DaemoClient - Client for making unary calls to Daemo Agent service
+ */
+
+import { ClientReadableStream } from "@grpc/grpc-js";
+import {
+  DaemoClientOptions,
+  LlmConfig,
+  StorageConfig,
+  StreamCallbacks,
+} from "../types/config";
+import {
+  QueryResult,
+  CreateThreadResult,
+  QueryStreamEvent,
+  QueryStreamEventType,
+  ListThreadsResult,
+  GetThreadResult,
+  DeleteThreadResult,
+  ThreadInfo,
+  ThreadMessage,
+  ToolCallInfo,
+} from "../types/results";
+import { grpc } from "../utils/proto-loader";
+import { grpcManager } from "./grpc-manager";
+
+export class DaemoClient {
+  private options: DaemoClientOptions;
+
+  private createAuthMetadata(): grpc.Metadata {
+    const metadata = new grpc.Metadata();
+    if (!this.options.agentApiKey) {
+      throw new Error("AgentApiKey is not configured for DaemoClient.");
+    }
+    metadata.add("x-api-key", this.options.agentApiKey);
+    return metadata;
+  }
+
+  constructor(options: DaemoClientOptions = {}) {
+    this.options = {
+      daemoAgentUrl: options.daemoAgentUrl || "localhost:50051",
+      agentApiKey: options.agentApiKey,
+    };
+  }
+
+  private getClient() {
+    return grpcManager.getAgentClient();
+  }
+
+  /**
+   * Process a query with the AI agent
+   */
+  async processQuery(
+    query: string,
+    options: {
+      threadId?: string;
+      sessionId?: string;
+      llmConfig?: LlmConfig;
+      storageConfig?: StorageConfig;
+      role?: string;
+      contextJson?: string;
+      analysisMode?: boolean;
+    } = {},
+  ): Promise<QueryResult> {
+    return new Promise((resolve, reject) => {
+      const request: any = {
+        query,
+        thread_id: options.threadId,
+        session_id: options.sessionId,
+        role: options.role,
+        context_json: options.contextJson,
+        analysis_mode: options.analysisMode,
+      };
+
+      if (options.llmConfig) {
+        request.llm_config = {
+          provider: options.llmConfig.provider,
+          api_key: options.llmConfig.apiKey,
+          endpoint: options.llmConfig.endpoint,
+          model: options.llmConfig.model,
+          max_tokens: options.llmConfig.maxTokens,
+        };
+      }
+
+      if (options.storageConfig) {
+        request.storage_config = {};
+        if (options.storageConfig.mongodb) {
+          request.storage_config.mongodb = {
+            connection_string: options.storageConfig.mongodb.connectionString,
+            database_name: options.storageConfig.mongodb.databaseName,
+          };
+        } else if (options.storageConfig.localFile) {
+          request.storage_config.local_file = {
+            base_path: options.storageConfig.localFile.basePath,
+          };
+        }
+      }
+
+      const metadata = this.createAuthMetadata();
+      this.getClient().ProcessQuery(
+        request,
+        metadata,
+        (error: any, response: any) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+
+          const toolInteractions: ToolCallInfo[] = (
+            response.tool_interactions || []
+          ).map((ti: any) => ({
+            toolName: ti.tool_name,
+            parametersJson: ti.parameters_json,
+            resultJson: ti.result_json,
+            success: ti.success,
+            errorMessage: ti.error_message,
+            executionTimeMs: parseInt(ti.execution_time_ms),
+          }));
+
+          resolve({
+            success: response.success,
+            response: response.response,
+            errorMessage: response.error_message,
+            threadId: response.thread_id,
+            toolInteractions,
+            executionTimeMs: parseInt(response.execution_time_ms),
+          });
+        },
+      );
+    });
+  }
+
+  /**
+   * Process a query with the AI agent streamed
+   */
+  processQueryStreamed(
+    query: string,
+    callbacks: StreamCallbacks,
+    options: {
+      threadId?: string;
+      sessionId?: string;
+      llmConfig?: LlmConfig;
+      storageConfig?: StorageConfig;
+      role?: string;
+      contextJson?: string;
+      analysisMode?: boolean;
+    } = {},
+  ): ClientReadableStream<any> {
+    const request: any = {
+      query,
+      thread_id: options.threadId,
+      session_id: options.sessionId,
+      role: options.role,
+      context_json: options.contextJson,
+      analysis_mode: options.analysisMode,
+    };
+
+    if (options.llmConfig) {
+      request.llm_config = {
+        provider: options.llmConfig.provider,
+        api_key: options.llmConfig.apiKey,
+        endpoint: options.llmConfig.endpoint,
+        model: options.llmConfig.model,
+        max_tokens: options.llmConfig.maxTokens,
+      };
+    }
+
+    if (options.storageConfig) {
+      request.storage_config = {};
+      if (options.storageConfig.mongodb) {
+        request.storage_config.mongodb = {
+          connection_string: options.storageConfig.mongodb.connectionString,
+          database_name: options.storageConfig.mongodb.databaseName,
+        };
+      } else if (options.storageConfig.localFile) {
+        request.storage_config.local_file = {
+          base_path: options.storageConfig.localFile.basePath,
+        };
+      }
+    }
+
+    const metadata = this.createAuthMetadata();
+    const stream = this.getClient().processQueryStreamed(request, metadata);
+
+    const toToolCallInfo = (ti: any): ToolCallInfo => ({
+      toolName: ti.tool_name,
+      parametersJson: ti.parameters_json,
+      resultJson: ti.result_json,
+      success: ti.success,
+      errorMessage: ti.error_message,
+      executionTimeMs: parseInt(ti.execution_time_ms),
+    });
+
+    stream.on("data", (response: any) => {
+      let event: QueryStreamEvent | null = null;
+
+      if (response.thought) {
+        event = { type: QueryStreamEventType.Thought, data: response.thought };
+      } else if (response.tool_call) {
+        event = {
+          type: QueryStreamEventType.ToolCall,
+          data: toToolCallInfo(response.tool_call),
+        };
+      } else if (response.tool_result) {
+        event = {
+          type: QueryStreamEventType.ToolResult,
+          data: toToolCallInfo(response.tool_result),
+        };
+      } else if (response.partial_response_chunk) {
+        event = {
+          type: QueryStreamEventType.PartialResponseChunk,
+          data: toToolCallInfo(response.partial_response_chunk),
+        };
+      } else if (response.final_response) {
+        const fr = response.final_response;
+
+        event = {
+          type: QueryStreamEventType.FinalResponse,
+          data: {
+            success: fr.success,
+            response: fr.response,
+            errorMessage: fr.error_message,
+            threadId: fr.thread_id,
+            toolInteractions: (fr.tool_interactions || []).map(toToolCallInfo),
+            executionTimeMs: parseInt(fr.execution_time_ms),
+          },
+        };
+      } else if (response.error()) {
+        event = { type: QueryStreamEventType.Error, data: response.error };
+      }
+
+      if (event) {
+        callbacks.onData(event);
+      }
+    });
+
+    stream.on("error", (error: Error) => callbacks.onError(error));
+    stream.on("end", () => callbacks.onEnd());
+
+    return stream;
+  }
+
+  /**
+   * Create a new thread
+   */
+  async createThread(
+    sessionId?: string,
+    storageConfig?: StorageConfig,
+  ): Promise<CreateThreadResult> {
+    return new Promise((resolve, reject) => {
+      const request: any = {
+        session_id: sessionId,
+      };
+
+      if (storageConfig) {
+        request.storage_config = {};
+        if (storageConfig.mongodb) {
+          request.storage_config.mongodb = {
+            connection_string: storageConfig.mongodb.connectionString,
+            database_name: storageConfig.mongodb.databaseName,
+          };
+        } else if (storageConfig.localFile) {
+          request.storage_config.local_file = {
+            base_path: storageConfig.localFile.basePath,
+          };
+        }
+      }
+
+      this.getClient().CreateThread(request, (error: any, response: any) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolve({
+          success: response.success,
+          threadId: response.thread_id,
+          errorMessage: response.error_message,
+        });
+      });
+    });
+  }
+
+  /**
+   * List all threads
+   */
+  async listThreads(
+    sessionId?: string,
+    storageConfig?: StorageConfig,
+  ): Promise<ListThreadsResult> {
+    return new Promise((resolve, reject) => {
+      const request: any = {
+        session_id: sessionId,
+      };
+
+      if (storageConfig) {
+        request.storage_config = {};
+        if (storageConfig.mongodb) {
+          request.storage_config.mongodb = {
+            connection_string: storageConfig.mongodb.connectionString,
+            database_name: storageConfig.mongodb.databaseName,
+          };
+        } else if (storageConfig.localFile) {
+          request.storage_config.local_file = {
+            base_path: storageConfig.localFile.basePath,
+          };
+        }
+      }
+
+      this.getClient().ListThreads(request, (error: any, response: any) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        const threads: ThreadInfo[] = (response.threads || []).map(
+          (t: any) => ({
+            threadId: t.thread_id,
+            createdAt: new Date(t.created_at),
+            updatedAt: new Date(t.updated_at),
+            messageCount: t.message_count,
+            dataCount: t.data_count,
+            memorySizeBytes: parseInt(t.memory_size_bytes),
+            sessionId: t.session_id,
+            lastUserMessage: t.last_user_message,
+          }),
+        );
+
+        resolve({
+          success: response.success,
+          threads,
+          errorMessage: response.error_message,
+        });
+      });
+    });
+  }
+
+  /**
+   * Get a specific thread
+   */
+  async getThread(
+    threadId: string,
+    storageConfig?: StorageConfig,
+  ): Promise<GetThreadResult> {
+    return new Promise((resolve, reject) => {
+      const request: any = {
+        thread_id: threadId,
+      };
+
+      if (storageConfig) {
+        request.storage_config = {};
+        if (storageConfig.mongodb) {
+          request.storage_config.mongodb = {
+            connection_string: storageConfig.mongodb.connectionString,
+            database_name: storageConfig.mongodb.databaseName,
+          };
+        } else if (storageConfig.localFile) {
+          request.storage_config.local_file = {
+            base_path: storageConfig.localFile.basePath,
+          };
+        }
+      }
+
+      this.getClient().GetThread(request, (error: any, response: any) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        let thread: ThreadInfo | undefined;
+        if (response.thread_info) {
+          thread = {
+            threadId: response.thread_info.thread_id,
+            createdAt: new Date(response.thread_info.created_at),
+            updatedAt: new Date(response.thread_info.updated_at),
+            messageCount: response.thread_info.message_count,
+            dataCount: response.thread_info.data_count,
+            memorySizeBytes: parseInt(response.thread_info.memory_size_bytes),
+            sessionId: response.thread_info.session_id,
+            lastUserMessage: response.thread_info.last_user_message,
+          };
+        }
+
+        const recentMessages: ThreadMessage[] = (
+          response.recent_messages || []
+        ).map((m: any) => ({
+          id: m.id,
+          timestamp: new Date(m.timestamp),
+          role: m.role,
+          content: m.content,
+        }));
+
+        resolve({
+          success: response.success,
+          thread,
+          recentMessages,
+          errorMessage: response.error_message,
+        });
+      });
+    });
+  }
+
+  /**
+   * Delete a thread
+   */
+  async deleteThread(
+    threadId: string,
+    storageConfig?: StorageConfig,
+  ): Promise<DeleteThreadResult> {
+    return new Promise((resolve, reject) => {
+      const request: any = {
+        thread_id: threadId,
+      };
+
+      if (storageConfig) {
+        request.storage_config = {};
+        if (storageConfig.mongodb) {
+          request.storage_config.mongodb = {
+            connection_string: storageConfig.mongodb.connectionString,
+            database_name: storageConfig.mongodb.databaseName,
+          };
+        } else if (storageConfig.localFile) {
+          request.storage_config.local_file = {
+            base_path: storageConfig.localFile.basePath,
+          };
+        }
+      }
+
+      this.getClient().DeleteThread(request, (error: any, response: any) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+
+        resolve({
+          success: response.success,
+          errorMessage: response.error_message,
+        });
+      });
+    });
+  }
+}
+
+===== FILE: ./daemo-engine/src/connection/daemo-hosted-connection.ts =====
+// daemo-sdk-node/src/connection/daemo-hosted-connection.ts
+import { DaemoHostedOptions } from "../types/config";
+import { SessionData } from "../types/metadata";
+import { grpc } from "../utils/proto-loader";
+import { getGlobalFunctionHandler } from "../handler/function-handler";
+import { grpcManager } from "./grpc-manager";
+
+export class DaemoHostedConnection {
+  private options: DaemoHostedOptions;
+  private sessionData: SessionData;
+  private call: any;
+  private isConnected: boolean = false;
+  private shouldReconnect: boolean = true;
+  private reconnectTimeout: NodeJS.Timeout | null = null;
+
+  constructor(options: DaemoHostedOptions, sessionData: SessionData) {
+    this.options = {
+      daemoGatewayUrl: options.daemoGatewayUrl || "localhost:50052",
+      agentApiKey: options.agentApiKey,
+    };
+    this.sessionData = sessionData;
+    grpcManager.configure(
+      this.options.daemoGatewayUrl!,
+      this.options.daemoGatewayUrl!,
+    );
+  }
+
+  public async start(): Promise<void> {
+    if (!this.options.agentApiKey) {
+      console.error(
+        "[Daemo SDK] AgentApiKey is required for hosted connection. Will not start.",
+      );
+      return;
+    }
+    console.log(
+      "[Daemo] Starting hosted connection to",
+      this.options.daemoGatewayUrl,
+    );
+    this.shouldReconnect = true;
+    this.connect();
+  }
+
+  public stop(): void {
+    console.log("[Daemo SDK] Stopping connection...");
+    this.shouldReconnect = false;
+    if (this.reconnectTimeout) {
+      clearTimeout(this.reconnectTimeout);
+      this.reconnectTimeout = null;
+    }
+    grpcManager.resetClients(); // Tell manager to close channels
+    this.isConnected = false;
+    console.log("[Daemo SDK] Connection stopped.");
+  }
+
+  private async connect(): Promise<void> {
+    if (!this.shouldReconnect || this.isConnected) return;
+
+    try {
+      console.log(
+        `[Daemo SDK] Connecting to Daemo Gateway at ${this.options.daemoGatewayUrl}...`,
+      );
+
+      const client = grpcManager.getGatewayClient();
+      this.call = client.EstablishStream();
+
+      this.setupEventHandlers();
+      this.authenticate();
+    } catch (error: any) {
+      console.error("[Daemo SDK] Connection failed:", error.message);
+      this.handleDisconnection();
+    }
+  }
+
+  private setupEventHandlers(): void {
+    this.call.on("data", (message: any) => this.handleGatewayMessage(message));
+    this.call.on("end", () =>
+      this.handleDisconnection("Stream ended by server."),
+    );
+    this.call.on("error", (error: any) => {
+      // Ignore CANCELLED status code which happens on graceful shutdown
+      if (error.code !== grpc.status.CANCELLED) {
+        this.handleDisconnection(
+          `Stream error: ${error.details || error.message}`,
+        );
+      }
+    });
+  }
+
+  private handleDisconnection(reason: string = "Connection lost."): void {
+    if (this.isConnected) {
+      this.isConnected = false;
+      console.log(`[Daemo SDK] Disconnected. Reason: ${reason}`);
+    }
+
+    if (this.call) {
+      this.call.removeAllListeners();
+      this.call = null;
+    }
+
+    grpcManager.resetClients();
+
+    // Debounce reconnect logic to prevent spamming connection attempts
+    if (this.shouldReconnect && !this.reconnectTimeout) {
+      console.log("[Daemo SDK] Scheduling reconnect in 5 seconds...");
+      this.reconnectTimeout = setTimeout(() => {
+        this.reconnectTimeout = null;
+        this.connect();
+      }, 5000);
+    }
+  }
+
+  private async authenticate(): Promise<void> {
+    console.log("[Daemo SDK] Authenticating...");
+    this.call.write({
+      auth: { agent_api_key: this.options.agentApiKey },
+    });
+  }
+
+  private async registerSession(): Promise<void> {
+    console.log("[Daemo SDK] Registering session...");
+    const sessionJson = JSON.stringify(this.sessionData);
+    this.call.write({
+      register: { session_json: sessionJson },
+    });
+    console.log("[Daemo SDK] Registered session...");
+  }
+
+  private async handleGatewayMessage(message: any): Promise<void> {
+    if (message.auth_result) {
+      if (message.auth_result.success) {
+        console.log(
+          `[Daemo SDK] Authentication successful. Agent ID: ${message.auth_result.agent_id}`,
+        );
+        this.isConnected = true;
+        await this.registerSession();
+      } else {
+        console.error(
+          `[Daemo SDK] Authentication failed: ${message.auth_result.message}`,
+        );
+        this.stop();
+      }
+    } else if (message.function_request) {
+      console.log(
+        `[Daemo SDK] Received function request ID: ${message.function_request.request_id} for function: ${message.function_request.function_name}`,
+      );
+      // Fire-and-forget to avoid blocking the stream reader
+      this.handleFunctionRequest(message.function_request);
+    } else if (message.heartbeat) {
+      // The server sent us a ping. We must reply with a pong.
+      console.log("[Daemo SDK] Received heartbeat from gateway. Replying...");
+      this.call.write({
+        heartbeat: { timestamp: Date.now().toString() }, // Use toString() for longs
+      });
+    } else {
+      console.warn(
+        "[Daemo SDK] Received unknown message from gateway:",
+        message,
+      );
+    }
+  }
+
+  private async handleFunctionRequest(request: any): Promise<void> {
+    try {
+      const handler = getGlobalFunctionHandler();
+      // --- FIX: Pass only the two required arguments to executeFunction ---
+      const result = await handler.executeFunction(
+        request.function_name,
+        request.input_json,
+      );
+
+      console.log(
+        `[Daemo SDK] Responding to function request ID: ${request.request_id}, Success: ${result.success}`,
+      );
+
+      this.call.write({
+        function_response: {
+          request_id: request.request_id,
+          success: result.success,
+          result_json: result.resultJson,
+          error_message: result.errorMessage,
+        },
+      });
+    } catch (error: any) {
+      console.error(
+        `[Daemo SDK] CRITICAL: Error in handleFunctionRequest for ID ${request.request_id}:`,
+        error,
+      );
+      this.call.write({
+        function_response: {
+          request_id: request.request_id,
+          success: false,
+          result_json: "",
+          error_message: error.message || String(error),
+        },
+      });
+    }
+  }
+
+  public isActive(): boolean {
+    return this.isConnected;
+  }
+}
+
+===== FILE: ./daemo-engine/src/builder/daemo-builder.ts =====
+/**
+ * DaemoBuilder - COMPLETELY FIXED VERSION
+ * - Fixes parameter metadata extraction
+ * - Adds explicit return type support
+ * - Removes unused typeDefinitions
+ * - Supports array element types
+ */
+
+import "reflect-metadata";
+import {
+  DaemoFunction,
+  FunctionMetadata,
+  SessionData,
+} from "../types/metadata";
+import {
+  getDaemoFunctions,
+  getDaemoFunctionMetadata,
+} from "../decorators/daemo-function";
+import { toCamelCase, isValidTypeScriptIdentifier } from "../utils/type-utils";
+import { getGlobalFunctionHandler } from "../handler/function-handler";
+import zodToJsonSchema from "zod-to-json-schema";
+
+// --- FIX: Define a type for the JSON schema object to help TypeScript ---
+type JsonSchema = {
+  properties?: Record<string, any>;
+  required?: string[];
+  description?: string;
+  [key: string]: any;
+};
+
+export class DaemoBuilder {
+  private serviceName: string = "MyService";
+  private systemPrompt: string = "";
+  private functions: DaemoFunction[] = [];
+
+  /**
+   * Set the service name
+   */
+  public withServiceName(serviceName: string): this {
+    if (!serviceName || serviceName.trim() === "")
+      throw new Error("Service name cannot be null or empty");
+
+    if (!isValidTypeScriptIdentifier(serviceName))
+      throw new Error(
+        `Service name '${serviceName}' is not a valid TypeScript identifier`,
+      );
+
+    this.serviceName = serviceName;
+    return this;
+  }
+
+  /**
+   * Set the system prompt
+   */
+  public withSystemPrompt(systemPrompt: string): this {
+    this.systemPrompt = systemPrompt;
+    return this;
+  }
+
+  /**
+   * Register all methods from a service class
+   */
+  public registerService<T extends object>(
+    serviceInstance: T,
+    namePrefix: string = "",
+  ): this {
+    const servicePrototype = serviceInstance.constructor.prototype;
+    const methods = getDaemoFunctions(serviceInstance.constructor);
+
+    for (const methodName of methods) {
+      const functionName = namePrefix
+        ? `${namePrefix}${methodName.charAt(0).toUpperCase() + methodName.slice(1)}`
+        : toCamelCase(methodName);
+
+      const method = (serviceInstance as any)[methodName];
+      const boundMethod = method.bind(serviceInstance);
+      const metadata: FunctionMetadata =
+        getDaemoFunctionMetadata(servicePrototype, methodName) || {};
+
+      if (!metadata.inputSchema || !metadata.outputSchema) {
+        throw new Error(
+          `DaemoFunction '${methodName}' is missing required 'inputSchema' or 'outputSchema' in its decorator.`,
+        );
+      }
+
+      const func: DaemoFunction = {
+        name: functionName,
+        handler: boundMethod,
+        description: metadata.description || "",
+        tags: metadata.tags || [],
+        examples: metadata.examples || [],
+        category: metadata.category || "",
+        roles: metadata.roles || [],
+        inputSchema: metadata.inputSchema,
+        outputSchema: metadata.outputSchema,
+      };
+
+      this.functions.push(func);
+      // --- FIX: Use the correct method name 'registerDaemoFunction' ---
+      getGlobalFunctionHandler().registerDaemoFunction(func);
+      console.log(
+        `[Daemo SDK] ✓ Registered decorated function: ${functionName}`,
+      );
+    }
+
+    return this;
+  }
+
+  /**
+   * Build and return the session data
+   */
+  public build(): SessionData {
+    const sessionData: SessionData = {
+      Port: 0,
+      ServiceName: this.serviceName,
+      SystemPrompt: this.systemPrompt,
+      Functions: this.functions.map((func) => {
+        // --- FIX: Cast the result of zodToJsonSchema to our defined type ---
+        const inputJsonSchema = zodToJsonSchema(func.inputSchema, {
+          target: "openApi3",
+        }) as JsonSchema;
+        const outputJsonSchema = zodToJsonSchema(func.outputSchema, {
+          target: "openApi3",
+        }) as JsonSchema;
+
+        const parameters = Object.entries(inputJsonSchema.properties || {}).map(
+          ([name, schema]) => ({
+            name,
+            description: (schema as any).description || "",
+            schema: schema,
+            required: inputJsonSchema.required?.includes(name) || false,
+            defaultValue: (schema as any).default,
+            examples: [],
+          }),
+        );
+
+        return {
+          Name: func.name,
+          Description: func.description,
+          Examples: [], // Can be added to decorator metadata later
+          Tags: func.tags,
+          Category: func.category || "",
+          ReturnDescription: outputJsonSchema.description || "",
+          Roles: func.roles || [],
+          Parameters: parameters,
+          ReturnType: outputJsonSchema,
+        };
+      }),
+      Definitions: {}, // Not needed as zod-to-json-schema creates self-contained schemas
+    };
+    return sessionData;
+  }
+}
+
+===== FILE: ./daemo-engine/src/app.ts =====
+console.log("Hello World!");
+
+===== FILE: ./daemo-engine/src/index.ts =====
+/**
+ * Daemo SDK for Node.js
+ *
+ * Main entry point for the SDK
+ */
+
+// Builder
+export { DaemoBuilder } from "./builder/daemo-builder";
+
+// Decorators
+export {
+  DaemoFunction,
+  DaemoSchema,
+  ParameterDescription,
+  FromDaemoContext,
+  type SchemaDefinition,
+  type SchemaProperty,
+} from "./decorators/daemo-function";
+
+// Connection
+export { DaemoHostedConnection } from "./connection/daemo-hosted-connection";
+export { DaemoClient } from "./connection/daemo-client";
+
+// Types
+export * from "./types/metadata";
+export * from "./types/config";
+export * from "./types/results";
+
+// Handler
+export { getGlobalFunctionHandler } from "./handler/function-handler";
+
+===== FILE: ./daemo-engine/src/proto/daemo.proto =====
+syntax = "proto3";
+package daemo;
+
+// Service for the .NET SDK to connect to the self-hosted Daemo Engine
+service DaemoGateway {
+  // RENAMED from Connect to avoid naming conflict with the client's built-in connect method.
+  rpc EstablishStream(stream ServiceMessage) returns (stream GatewayMessage);
+}
+
+// Service for applications to communicate with the Daemo AI Agent
+service DaemoAgent {
+  // --- Query Processing ---
+  rpc ProcessQuery(QueryRequest) returns (QueryResponse);
+
+  // --- Streaming Query Processing ---
+  rpc ProcessQueryStreamed(QueryRequest) returns (stream QueryStreamResponse);
+
+  // --- Thread Management ---
+  rpc CreateThread(CreateThreadRequest) returns (CreateThreadResponse);
+  rpc ListThreads(ListThreadsRequest) returns (ListThreadsResponse);
+  rpc GetThread(GetThreadRequest) returns (GetThreadResponse);
+  rpc DeleteThread(DeleteThreadRequest) returns (DeleteThreadResponse);
+}
+
+// ===================================================================
+// Gateway Streaming Messages (SDK <-> Engine)
+// ===================================================================
+
+// Message from the Service/SDK to the Gateway.
+message ServiceMessage {
+  oneof message {
+    AuthenticateRequest auth = 1;
+    RegisterRequest register = 2;
+    FunctionResponse function_response = 3;
+    Heartbeat heartbeat = 4;
+  }
+}
+
+// Message from the Gateway to the Service/SDK.
+message GatewayMessage {
+  oneof message {
+    AuthenticationResult auth_result = 1;
+    FunctionRequest function_request = 2;
+    Heartbeat heartbeat = 3;
+  }
+}
+
+message AuthenticateRequest {
+  string agent_api_key = 1;
+}
+
+message AuthenticationResult {
+  bool success = 1;
+  string message = 2;
+  string agent_id = 3; // The authenticated agent's ID.
+}
+
+// SDK sends its function definitions to be stored in the registry.
+message RegisterRequest {
+  string session_json = 1;
+}
+
+// Gateway sends a request for the SDK to execute a function.
+message FunctionRequest {
+  string request_id = 1;
+  string function_name = 2;
+  string input_json = 3;
+  optional string role = 4;
+  optional string context_json = 5;
+}
+
+// SDK sends the result of a function execution back to the Gateway.
+message FunctionResponse {
+  string request_id = 1;
+  bool success = 2;
+  string result_json = 3;
+  string error_message = 4;
+}
+
+message Heartbeat {
+  int64 timestamp = 1;
+}
+
+// ===================================================================
+// Agent Service Messages (for unary calls)
+// ===================================================================
+
+message LlmConfig {
+  string provider = 1;
+  optional string api_key = 2;
+  optional string endpoint = 3;
+  optional string model = 4;
+  optional uint32 max_tokens = 5;
+}
+
+message MongoDbConfig {
+  string connection_string = 1;
+  string database_name = 2;
+}
+
+message LocalFileConfig {
+  optional string base_path = 1;
+}
+
+message StorageConfig {
+  oneof config {
+    MongoDbConfig mongodb = 1;
+    LocalFileConfig local_file = 2;
+  }
+}
+
+message QueryRequest {
+  string query = 1;
+  optional string thread_id = 2;
+  optional string session_id = 3;
+  optional LlmConfig llm_config = 4;
+  optional StorageConfig storage_config = 5;
+  optional string role = 6;
+  optional string context_json = 7;
+  optional bool analysis_mode = 8;
+}
+
+message ToolCallInfo {
+    string tool_name = 1;
+    string parameters_json = 2;
+    optional string result_json = 3;
+    bool success = 4;
+    optional string error_message = 5;
+    int64 execution_time_ms = 6;
+    optional string id = 7;
+    optional string timestamp = 8;
+}
+
+message QueryResponse {
+  bool success = 1;
+  string response = 2;
+  string error_message = 3;
+  string thread_id = 4;
+  repeated ToolCallInfo tool_interactions = 5;
+  int64 execution_time_ms = 6;
+}
+
+message QueryStreamResponse {
+  oneof event {
+    string thought = 1;
+    ToolCallInfo tool_call = 2;
+    ToolCallInfo tool_result = 3;
+    string partial_response_chunk = 4;
+    QueryResponse final_response = 5;
+    string error = 6;
+  }
+}
+
+message CreateThreadRequest {
+  optional string session_id = 1;
+  optional StorageConfig storage_config = 2;
+}
+
+message CreateThreadResponse {
+  bool success = 1;
+  string thread_id = 2;
+  string error_message = 3;
+}
+
+message ThreadInfo {
+    string thread_id = 1;
+    string created_at = 2;
+    string updated_at = 3;
+    int32 message_count = 4;
+    int32 data_count = 5;
+    int64 memory_size_bytes = 6;
+    optional string session_id = 7;
+    optional string last_user_message = 8;
+}
+
+message ListThreadsRequest {
+    optional string session_id = 1;
+    optional StorageConfig storage_config = 2;
+}
+
+message ListThreadsResponse {
+    bool success = 1;
+    repeated ThreadInfo threads = 2;
+    string error_message = 3;
+}
+
+message GetThreadRequest {
+    string thread_id = 1;
+    optional StorageConfig storage_config = 2;
+}
+
+message ThreadMessageInfo {
+    string id = 1;
+    string timestamp = 2;
+    string role = 3;
+    string content = 4;
+    repeated ToolCallInfo tool_calls = 5;
+}
+
+message GetThreadResponse {
+    bool success = 1;
+    optional ThreadInfo thread_info = 2;
+    repeated ThreadMessageInfo recent_messages = 3;
+    string error_message = 4;
+}
+
+message DeleteThreadRequest {
+    string thread_id = 1;
+    optional StorageConfig storage_config = 2;
+}
+
+message DeleteThreadResponse {
+    bool success = 1;
+    string error_message = 2;
+}
+
+===== FILE: ./daemo-engine/src/handler/function-handler.ts =====
+// daemo-sdk-node/src/handler/function-handler.ts
+import { DaemoFunction } from "../types/metadata";
+
+export class DaemoFunctionHandler {
+  private functions: Map<string, DaemoFunction> = new Map();
+
+  registerDaemoFunction(func: DaemoFunction): void {
+    this.functions.set(func.name, func);
+  }
+
+  async executeFunction(
+    functionName: string,
+    inputJson: string,
+  ): Promise<{ success: boolean; resultJson: string; errorMessage: string }> {
+    console.log(
+      `[Daemo SDK] Executing '${functionName}' with input: ${inputJson}`,
+    );
+    try {
+      const func = this.functions.get(functionName);
+      if (!func) {
+        throw new Error(`Function '${functionName}' not found.`);
+      }
+
+      const parsedArgs = JSON.parse(inputJson);
+      const validationResult = func.inputSchema.safeParse(parsedArgs);
+
+      if (!validationResult.success) {
+        throw new Error(`Invalid input: ${validationResult.error.message}`);
+      }
+
+      const result = await func.handler(validationResult.data);
+
+      func.outputSchema.parse(result); // Validate output as well
+
+      const resultJson = result === undefined ? "null" : JSON.stringify(result);
+      return { success: true, resultJson, errorMessage: "" };
+    } catch (error: any) {
+      console.error(
+        `[Daemo SDK] Error executing function '${functionName}':`,
+        error,
+      );
+      return {
+        success: false,
+        resultJson: "",
+        errorMessage: error.message || String(error),
+      };
+    }
+  }
+}
+
+// Global handler instance
+let globalFunctionHandler: DaemoFunctionHandler | null = null;
+export function getGlobalFunctionHandler(): DaemoFunctionHandler {
+  if (!globalFunctionHandler) {
+    globalFunctionHandler = new DaemoFunctionHandler();
+  }
+  return globalFunctionHandler;
+}
+

@@ -8,7 +8,7 @@
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@700;900&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
   
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -30,12 +30,19 @@
       --accent-green: #00ff88;
       --accent-blue: #00d4ff;
       --accent-purple: #a855f7;
+      --accent-pink: #ec4899;
       --text-primary: #ffffff;
       --text-secondary: #8888aa;
       --text-muted: #555566;
       --border: #2a2a3a;
       --whisper-red: #ff1744;
       --grid-line: rgba(255, 255, 255, 0.05);
+      
+      /* Agent Colors */
+      --agent-gpt: #10a37f;
+      --agent-claude: #d97757;
+      --agent-gemini: #4285f4;
+      --agent-deepseek: #6366f1;
     }
     
     * {
@@ -52,7 +59,7 @@
       overflow-x: hidden;
     }
     
-    /* Animated background grid */
+    /* Background grid */
     body::before {
       content: '';
       position: fixed;
@@ -95,15 +102,15 @@
     
     .app {
       padding: 20px;
-      max-width: 1800px;
+      max-width: 1920px;
       margin: 0 auto;
     }
     
     /* Header */
     .header {
       text-align: center;
-      margin-bottom: 30px;
-      padding: 30px;
+      margin-bottom: 20px;
+      padding: 25px;
       background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
       border: 1px solid var(--border);
       border-radius: 12px;
@@ -123,55 +130,82 @@
     
     .header h1 {
       font-family: 'Orbitron', sans-serif;
-      font-size: 2.5rem;
+      font-size: 2rem;
       font-weight: 900;
       background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-orange) 50%, var(--accent-red) 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
-      text-shadow: 0 0 30px rgba(255, 107, 53, 0.5);
       letter-spacing: 2px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
     
     .header .subtitle {
       color: var(--text-secondary);
-      font-size: 0.9rem;
-      letter-spacing: 3px;
+      font-size: 0.8rem;
+      letter-spacing: 2px;
       text-transform: uppercase;
     }
     
-    .day-badge {
-      display: inline-block;
-      background: linear-gradient(135deg, var(--accent-red), var(--accent-orange));
-      padding: 8px 24px;
-      border-radius: 20px;
-      font-family: 'Orbitron', sans-serif;
-      font-weight: 700;
-      font-size: 1.2rem;
+    /* Status Bar */
+    .status-bar {
+      display: flex;
+      justify-content: center;
+      gap: 30px;
       margin-top: 15px;
-      animation: pulse 2s infinite;
+      flex-wrap: wrap;
     }
     
-    @keyframes pulse {
-      0%, 100% { box-shadow: 0 0 20px rgba(255, 107, 53, 0.5); }
-      50% { box-shadow: 0 0 40px rgba(255, 107, 53, 0.8); }
+    .status-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 16px;
+      background: var(--bg-primary);
+      border-radius: 8px;
+      border: 1px solid var(--border);
     }
     
-    /* Grid Layout */
+    .status-item .label {
+      color: var(--text-muted);
+      font-size: 0.7rem;
+      text-transform: uppercase;
+    }
+    
+    .status-item .value {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent-gold);
+    }
+    
+    .status-item.phase .value {
+      color: var(--accent-green);
+      animation: pulse-green 2s infinite;
+    }
+    
+    @keyframes pulse-green {
+      0%, 100% { text-shadow: 0 0 5px var(--accent-green); }
+      50% { text-shadow: 0 0 20px var(--accent-green); }
+    }
+    
+    /* Main Grid */
     .dashboard {
       display: grid;
-      grid-template-columns: 1fr 1fr 400px;
-      grid-template-rows: auto auto;
-      gap: 20px;
+      grid-template-columns: 1fr 400px 400px;
+      grid-template-rows: auto auto auto;
+      gap: 15px;
     }
     
     @media (max-width: 1400px) {
       .dashboard {
         grid-template-columns: 1fr 1fr;
       }
-      .chat-panel {
-        grid-column: span 2;
+    }
+    
+    @media (max-width: 900px) {
+      .dashboard {
+        grid-template-columns: 1fr;
       }
     }
     
@@ -179,13 +213,13 @@
     .panel {
       background: var(--bg-panel);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 10px;
       overflow: hidden;
     }
     
     .panel-header {
       background: var(--bg-tertiary);
-      padding: 15px 20px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
@@ -193,52 +227,108 @@
     }
     
     .panel-header h2 {
-      font-size: 0.9rem;
+      font-size: 0.8rem;
       font-weight: 500;
       color: var(--text-secondary);
       text-transform: uppercase;
-      letter-spacing: 2px;
+      letter-spacing: 1px;
     }
     
     .panel-header .icon {
-      font-size: 1.2rem;
+      font-size: 1rem;
     }
     
     .panel-content {
-      padding: 20px;
+      padding: 15px;
     }
     
-    /* Charts */
-    .chart-container {
-      height: 250px;
-      position: relative;
+    /* Price Tickers */
+    .price-tickers {
+      display: flex;
+      gap: 12px;
+      grid-column: span 3;
     }
+    
+    @media (max-width: 1400px) {
+      .price-tickers {
+        grid-column: span 2;
+      }
+    }
+    
+    @media (max-width: 900px) {
+      .price-tickers {
+        grid-column: span 1;
+        flex-wrap: wrap;
+      }
+    }
+    
+    .ticker {
+      flex: 1;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 15px;
+      text-align: center;
+      min-width: 120px;
+    }
+    
+    .ticker-name {
+      font-size: 0.75rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 5px;
+    }
+    
+    .ticker-price {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.4rem;
+      font-weight: 700;
+    }
+    
+    .ticker-change {
+      font-size: 0.75rem;
+      margin-top: 4px;
+    }
+    
+    .ticker-change.positive { color: var(--accent-green); }
+    .ticker-change.negative { color: var(--accent-red); }
+    
+    .ticker.gold .ticker-price { color: var(--accent-gold); }
+    .ticker.oil .ticker-price { color: var(--accent-orange); }
+    .ticker.crypto .ticker-price { color: var(--accent-purple); }
     
     /* Leaderboard */
     .leaderboard {
       grid-column: span 2;
     }
     
+    @media (max-width: 900px) {
+      .leaderboard {
+        grid-column: span 1;
+      }
+    }
+    
     .leaderboard-grid {
       display: grid;
-      gap: 12px;
+      gap: 8px;
     }
     
     .agent-card {
       background: var(--bg-secondary);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 15px 20px;
+      padding: 12px 15px;
       display: grid;
-      grid-template-columns: 50px 1fr auto auto;
+      grid-template-columns: 40px 1fr auto auto;
       align-items: center;
-      gap: 20px;
+      gap: 15px;
       transition: all 0.3s ease;
     }
     
     .agent-card:hover {
       border-color: var(--accent-gold);
-      transform: translateX(5px);
+      transform: translateX(3px);
     }
     
     .agent-card.bankrupt {
@@ -248,7 +338,7 @@
     
     .rank {
       font-family: 'Orbitron', sans-serif;
-      font-size: 1.5rem;
+      font-size: 1.2rem;
       font-weight: 700;
     }
     
@@ -257,20 +347,45 @@
     .rank.bronze { color: #cd7f32; }
     .rank.dead { color: var(--accent-red); }
     
+    .agent-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    
     .agent-name {
-      font-weight: 500;
-      font-size: 1.1rem;
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+    
+    .agent-name.gpt { color: var(--agent-gpt); }
+    .agent-name.claude { color: var(--agent-claude); }
+    .agent-name.gemini { color: var(--agent-gemini); }
+    .agent-name.deepseek { color: var(--agent-deepseek); }
+    
+    .inventory-badges {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    
+    .inventory-badge {
+      background: var(--bg-tertiary);
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 0.65rem;
+      color: var(--text-secondary);
     }
     
     .agent-status {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
     }
     
     .status-dot {
-      width: 10px;
-      height: 10px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       animation: blink 1.5s infinite;
     }
@@ -285,42 +400,65 @@
     
     .agent-balance {
       font-family: 'Orbitron', sans-serif;
-      font-size: 1.3rem;
+      font-size: 1.1rem;
       font-weight: 700;
+      text-align: right;
     }
     
     .balance-positive { color: var(--accent-green); }
     .balance-negative { color: var(--accent-red); }
     
-    .inventory-badges {
+    /* Channel Tabs */
+    .channel-tabs {
       display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    
-    .inventory-badge {
+      gap: 5px;
+      padding: 10px 15px;
       background: var(--bg-tertiary);
-      padding: 4px 10px;
-      border-radius: 4px;
-      font-size: 0.75rem;
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    
+    .channel-tab {
+      padding: 6px 12px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid transparent;
       color: var(--text-secondary);
+      font-size: 0.75rem;
+      cursor: pointer;
+      transition: all 0.2s;
+      white-space: nowrap;
     }
     
-    /* Chat Panel */
-    .chat-panel {
-      grid-row: span 2;
+    .channel-tab:hover {
+      background: var(--bg-secondary);
     }
     
+    .channel-tab.active {
+      background: var(--bg-primary);
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
+    }
+    
+    .channel-tab.whisper {
+      color: var(--whisper-red);
+    }
+    
+    .channel-tab.whisper.active {
+      border-color: var(--whisper-red);
+    }
+    
+    /* Chat Messages */
     .chat-messages {
-      height: 600px;
+      height: 400px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 8px;
     }
     
     .chat-messages::-webkit-scrollbar {
-      width: 6px;
+      width: 5px;
     }
     
     .chat-messages::-webkit-scrollbar-track {
@@ -333,14 +471,15 @@
     }
     
     .message {
-      padding: 12px 15px;
-      border-radius: 8px;
+      padding: 10px 12px;
+      border-radius: 6px;
       background: var(--bg-secondary);
       border-left: 3px solid var(--accent-blue);
+      font-size: 0.85rem;
     }
     
     .message.whisper {
-      background: rgba(255, 23, 68, 0.1);
+      background: rgba(255, 23, 68, 0.08);
       border-left-color: var(--whisper-red);
     }
     
@@ -348,20 +487,14 @@
       content: '🤫 WHISPER';
       display: block;
       color: var(--whisper-red);
-      font-size: 0.7rem;
+      font-size: 0.6rem;
       font-weight: 700;
       letter-spacing: 1px;
-      margin-bottom: 5px;
-      animation: whisper-glow 2s infinite;
-    }
-    
-    @keyframes whisper-glow {
-      0%, 100% { text-shadow: 0 0 5px var(--whisper-red); }
-      50% { text-shadow: 0 0 20px var(--whisper-red); }
+      margin-bottom: 4px;
     }
     
     .message.system {
-      background: rgba(168, 85, 247, 0.1);
+      background: rgba(168, 85, 247, 0.08);
       border-left-color: var(--accent-purple);
       text-align: center;
     }
@@ -370,86 +503,136 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 8px;
+      margin-bottom: 5px;
     }
     
     .message-from {
-      font-weight: 700;
-      color: var(--accent-blue);
-    }
-    
-    .message.whisper .message-from {
-      color: var(--whisper-red);
-    }
-    
-    .message-to {
-      color: var(--text-muted);
+      font-weight: 600;
       font-size: 0.8rem;
     }
     
-    .message-time {
+    .message-from.gpt { color: var(--agent-gpt); }
+    .message-from.claude { color: var(--agent-claude); }
+    .message-from.gemini { color: var(--agent-gemini); }
+    .message-from.deepseek { color: var(--agent-deepseek); }
+    .message-from.system { color: var(--accent-purple); }
+    
+    .message-meta {
       color: var(--text-muted);
-      font-size: 0.75rem;
+      font-size: 0.65rem;
     }
     
     .message-content {
       color: var(--text-primary);
-      line-height: 1.5;
+      line-height: 1.4;
+      word-break: break-word;
     }
     
-    /* Price Tickers */
-    .price-tickers {
-      display: flex;
-      gap: 15px;
-      margin-bottom: 20px;
+    /* Internal Thoughts Panel */
+    .thoughts-panel {
+      grid-row: span 2;
     }
     
-    .ticker {
-      flex: 1;
+    .thought-card {
+      padding: 10px 12px;
+      border-radius: 6px;
       background: var(--bg-secondary);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 15px;
-      text-align: center;
+      border-left: 3px solid var(--accent-pink);
+      margin-bottom: 8px;
+      font-size: 0.8rem;
     }
     
-    .ticker-name {
-      font-size: 0.8rem;
-      color: var(--text-secondary);
-      text-transform: uppercase;
+    .thought-card::before {
+      content: '🧠 INTERNAL THOUGHT';
+      display: block;
+      color: var(--accent-pink);
+      font-size: 0.55rem;
+      font-weight: 700;
       letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+    
+    .thought-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
       margin-bottom: 5px;
     }
     
-    .ticker-price {
-      font-family: 'Orbitron', sans-serif;
-      font-size: 1.5rem;
-      font-weight: 700;
+    .thought-agent {
+      font-weight: 600;
+      font-size: 0.75rem;
     }
     
-    .ticker.gold .ticker-price { color: var(--accent-gold); }
-    .ticker.oil .ticker-price { color: var(--accent-orange); }
-    .ticker.crypto .ticker-price { color: var(--accent-purple); }
+    .thought-agent.gpt { color: var(--agent-gpt); }
+    .thought-agent.claude { color: var(--agent-claude); }
+    .thought-agent.gemini { color: var(--agent-gemini); }
+    .thought-agent.deepseek { color: var(--agent-deepseek); }
+    
+    .thought-meta {
+      color: var(--text-muted);
+      font-size: 0.6rem;
+    }
+    
+    .thought-content {
+      color: var(--text-secondary);
+      line-height: 1.4;
+      font-style: italic;
+    }
+    
+    .thoughts-scroll {
+      height: 500px;
+      overflow-y: auto;
+    }
+    
+    /* Charts */
+    .charts-row {
+      display: flex;
+      gap: 15px;
+      grid-column: span 3;
+    }
+    
+    @media (max-width: 1400px) {
+      .charts-row {
+        grid-column: span 2;
+      }
+    }
+    
+    @media (max-width: 900px) {
+      .charts-row {
+        grid-column: span 1;
+        flex-direction: column;
+      }
+    }
+    
+    .chart-panel {
+      flex: 1;
+    }
+    
+    .chart-container {
+      height: 180px;
+      position: relative;
+    }
     
     /* Controls */
     .controls {
       display: flex;
-      gap: 15px;
-      margin-bottom: 20px;
+      gap: 10px;
+      margin-bottom: 15px;
       flex-wrap: wrap;
     }
     
     .btn {
-      padding: 12px 24px;
+      padding: 10px 20px;
       border: none;
-      border-radius: 8px;
+      border-radius: 6px;
       font-family: 'JetBrains Mono', monospace;
       font-weight: 500;
       cursor: pointer;
-      transition: all 0.3s ease;
+      transition: all 0.2s ease;
       text-transform: uppercase;
       letter-spacing: 1px;
-      font-size: 0.85rem;
+      font-size: 0.75rem;
     }
     
     .btn-primary {
@@ -470,14 +653,29 @@
     
     .btn:hover {
       transform: translateY(-2px);
-      box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
     }
     
-    .btn:active {
-      transform: translateY(0);
+    /* Connection Status */
+    .connection-status {
+      position: fixed;
+      top: 15px;
+      right: 15px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.7rem;
+      z-index: 100;
     }
     
-    /* Loading State */
+    .connection-status.connected { border-color: var(--accent-green); }
+    .connection-status.disconnected { border-color: var(--accent-red); }
+    
+    /* Loading */
     .loading {
       text-align: center;
       padding: 50px;
@@ -485,71 +683,25 @@
     }
     
     .loading-spinner {
-      width: 50px;
-      height: 50px;
+      width: 40px;
+      height: 40px;
       border: 3px solid var(--border);
       border-top-color: var(--accent-gold);
       border-radius: 50%;
       animation: spin 1s linear infinite;
-      margin: 0 auto 20px;
+      margin: 0 auto 15px;
     }
     
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
     
-    /* Connection Status */
-    .connection-status {
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      background: var(--bg-secondary);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 15px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.8rem;
-      z-index: 100;
-    }
-    
-    .connection-status.connected { border-color: var(--accent-green); }
-    .connection-status.disconnected { border-color: var(--accent-red); }
-    
-    /* Game Status Banner */
-    .game-status {
+    /* Empty State */
+    .empty-state {
+      color: var(--text-muted);
       text-align: center;
-      padding: 10px;
-      margin-bottom: 20px;
-      border-radius: 8px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 2px;
-    }
-    
-    .game-status.waiting {
-      background: rgba(255, 215, 0, 0.1);
-      border: 1px solid var(--accent-gold);
-      color: var(--accent-gold);
-    }
-    
-    .game-status.running {
-      background: rgba(0, 255, 136, 0.1);
-      border: 1px solid var(--accent-green);
-      color: var(--accent-green);
-      animation: running-pulse 2s infinite;
-    }
-    
-    .game-status.finished {
-      background: rgba(255, 51, 102, 0.1);
-      border: 1px solid var(--accent-red);
-      color: var(--accent-red);
-    }
-    
-    @keyframes running-pulse {
-      0%, 100% { box-shadow: 0 0 10px rgba(0, 255, 136, 0.3); }
-      50% { box-shadow: 0 0 30px rgba(0, 255, 136, 0.5); }
+      padding: 20px;
+      font-size: 0.8rem;
     }
   </style>
 </head>
@@ -560,12 +712,37 @@
     const { useState, useEffect, useRef } = React;
     
     const API_URL = 'http://localhost:5000';
-    const POLL_INTERVAL = 2000;
+    const POLL_INTERVAL = 1500;
+    
+    // Agent color helper
+    const getAgentClass = (agentId) => {
+      if (agentId?.includes('gpt')) return 'gpt';
+      if (agentId?.includes('claude')) return 'claude';
+      if (agentId?.includes('gemini')) return 'gemini';
+      if (agentId?.includes('deepseek')) return 'deepseek';
+      if (agentId === 'SYSTEM') return 'system';
+      return '';
+    };
+    
+    // Phase display
+    const getPhaseDisplay = (phase) => {
+      const phases = {
+        'WAITING': '⏳ Waiting',
+        'NEGOTIATING': '💬 Negotiating',
+        'SUBMITTING_TRADES': '📝 Submitting',
+        'EXECUTING_TRADES': '⚡ Executing',
+        'PRICE_UPDATE': '📈 Updating',
+        'DAY_END': '🌙 Day End',
+        'FINISHED': '🏁 Finished',
+      };
+      return phases[phase] || phase;
+    };
     
     function App() {
       const [gameState, setGameState] = useState(null);
       const [connected, setConnected] = useState(false);
       const [error, setError] = useState(null);
+      const [activeChannel, setActiveChannel] = useState('general');
       const chartRefs = useRef({});
       const chartInstances = useRef({});
       
@@ -585,18 +762,8 @@
       };
       
       // Admin actions
-      const startGame = async () => {
-        await fetch(`${API_URL}/admin/start`, { method: 'POST' });
-        fetchGameState();
-      };
-      
-      const nextDay = async () => {
-        await fetch(`${API_URL}/admin/next-day`, { method: 'POST' });
-        fetchGameState();
-      };
-      
       const resetGame = async () => {
-        if (confirm('Are you sure you want to reset the game?')) {
+        if (confirm('Reset the game? All progress will be lost.')) {
           await fetch(`${API_URL}/admin/reset`, { method: 'POST' });
           fetchGameState();
         }
@@ -609,7 +776,7 @@
         return () => clearInterval(interval);
       }, []);
       
-      // Update charts when data changes
+      // Update charts
       useEffect(() => {
         if (!gameState?.assets) return;
         
@@ -621,7 +788,6 @@
           const labels = history.map((_, i) => i);
           const prices = history.map(p => p.price);
           
-          // Add current price if not in history
           if (prices.length === 0 || prices[prices.length - 1] !== asset.price) {
             labels.push(labels.length);
             prices.push(asset.price);
@@ -662,7 +828,7 @@
                   x: { display: false },
                   y: {
                     grid: { color: 'rgba(255,255,255,0.05)' },
-                    ticks: { color: '#888' },
+                    ticks: { color: '#666', font: { size: 10 } },
                   },
                 },
               },
@@ -677,17 +843,24 @@
             <div className="loading">
               <div className="loading-spinner"></div>
               <p>{error || 'Connecting to World Server...'}</p>
-              <p style={{marginTop: '10px', fontSize: '0.8rem', color: '#666'}}>
-                Make sure the server is running on {API_URL}
+              <p style={{marginTop: '10px', fontSize: '0.75rem', color: '#555'}}>
+                Make sure the server is running: npm run server
               </p>
             </div>
           </div>
         );
       }
       
+      // Sort agents for leaderboard
       const sortedAgents = [...gameState.agents].sort((a, b) => {
         if (a.status !== b.status) return a.status === 'alive' ? -1 : 1;
-        return b.balance - a.balance;
+        const aVal = a.balance + Object.entries(a.inventory || {}).reduce(
+          (sum, [asset, qty]) => sum + (gameState.assets.find(x => x._id === asset)?.price || 0) * qty, 0
+        );
+        const bVal = b.balance + Object.entries(b.inventory || {}).reduce(
+          (sum, [asset, qty]) => sum + (gameState.assets.find(x => x._id === asset)?.price || 0) * qty, 0
+        );
+        return bVal - aVal;
       });
       
       const getRank = (index, status) => {
@@ -698,67 +871,96 @@
         return { class: '', text: `#${index + 1}` };
       };
       
+      const getAgentValue = (agent) => {
+        return agent.balance + Object.entries(agent.inventory || {}).reduce(
+          (sum, [asset, qty]) => sum + (gameState.assets.find(x => x._id === asset)?.price || 0) * qty, 0
+        );
+      };
+      
+      // Get messages for active channel
+      const channelMessages = gameState.channels?.[activeChannel] || [];
+      
       return (
         <div className="app">
           {/* Connection Status */}
           <div className={`connection-status ${connected ? 'connected' : 'disconnected'}`}>
             <span className={`status-dot ${connected ? 'alive' : 'bankrupt'}`}></span>
-            {connected ? 'LIVE' : 'DISCONNECTED'}
+            {connected ? 'LIVE' : 'OFFLINE'}
           </div>
           
           {/* Header */}
           <header className="header">
             <h1>💀 THE HUNGER GAMES OF CAPITALISM</h1>
-            <p className="subtitle">Multi-Agent AI Commodities Trading Simulation</p>
-            <div className="day-badge">DAY {gameState.day}</div>
+            <p className="subtitle">Multi-Agent AI Trading Simulation</p>
+            
+            <div className="status-bar">
+              <div className="status-item">
+                <span className="label">Day</span>
+                <span className="value">{gameState.day}</span>
+              </div>
+              <div className="status-item">
+                <span className="label">Session</span>
+                <span className="value">{gameState.session}/{10}</span>
+              </div>
+              <div className="status-item">
+                <span className="label">Round</span>
+                <span className="value">{gameState.round}/{10}</span>
+              </div>
+              <div className="status-item phase">
+                <span className="label">Phase</span>
+                <span className="value">{getPhaseDisplay(gameState.phase)}</span>
+              </div>
+            </div>
           </header>
-          
-          {/* Game Status */}
-          <div className={`game-status ${gameState.status}`}>
-            {gameState.status === 'waiting' && '⏳ WAITING FOR PLAYERS'}
-            {gameState.status === 'running' && '🔴 LIVE - GAME IN PROGRESS'}
-            {gameState.status === 'finished' && '🏁 GAME OVER'}
-          </div>
           
           {/* Controls */}
           <div className="controls">
-            <button className="btn btn-primary" onClick={startGame}>
-              ▶ Start Game
-            </button>
-            <button className="btn btn-secondary" onClick={nextDay}>
-              ⏭ Next Day
-            </button>
             <button className="btn btn-danger" onClick={resetGame}>
-              🔄 Reset
+              🔄 Reset Game
             </button>
-          </div>
-          
-          {/* Price Tickers */}
-          <div className="price-tickers">
-            {gameState.assets.map(asset => (
-              <div key={asset._id} className={`ticker ${asset._id.toLowerCase()}`}>
-                <div className="ticker-name">{asset._id}</div>
-                <div className="ticker-price">${asset.price.toFixed(2)}</div>
-              </div>
-            ))}
+            <span style={{color: '#666', fontSize: '0.75rem', alignSelf: 'center'}}>
+              Run orchestrator: npx tsx src/orchestrator/index.ts
+            </span>
           </div>
           
           {/* Dashboard Grid */}
           <div className="dashboard">
-            {/* Charts */}
-            {gameState.assets.map(asset => (
-              <div key={asset._id} className="panel">
-                <div className="panel-header">
-                  <span className="icon">📈</span>
-                  <h2>{asset._id} Price History</h2>
-                </div>
-                <div className="panel-content">
-                  <div className="chart-container">
-                    <canvas ref={el => chartRefs.current[asset._id] = el}></canvas>
+            {/* Price Tickers */}
+            <div className="price-tickers">
+              {gameState.assets.map(asset => {
+                const history = asset.priceHistory || [];
+                const prevPrice = history[history.length - 2]?.price || asset.price;
+                const change = ((asset.price - prevPrice) / prevPrice * 100).toFixed(1);
+                const isPositive = parseFloat(change) >= 0;
+                
+                return (
+                  <div key={asset._id} className={`ticker ${asset._id.toLowerCase()}`}>
+                    <div className="ticker-name">{asset._id}</div>
+                    <div className="ticker-price">${asset.price.toFixed(2)}</div>
+                    <div className={`ticker-change ${isPositive ? 'positive' : 'negative'}`}>
+                      {isPositive ? '▲' : '▼'} {Math.abs(parseFloat(change))}%
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            
+            {/* Charts Row */}
+            <div className="charts-row">
+              {gameState.assets.map(asset => (
+                <div key={asset._id} className="panel chart-panel">
+                  <div className="panel-header">
+                    <span className="icon">📈</span>
+                    <h2>{asset._id}</h2>
+                  </div>
+                  <div className="panel-content">
+                    <div className="chart-container">
+                      <canvas ref={el => chartRefs.current[asset._id] = el}></canvas>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
             
             {/* Leaderboard */}
             <div className="panel leaderboard">
@@ -770,11 +972,13 @@
                 <div className="leaderboard-grid">
                   {sortedAgents.map((agent, index) => {
                     const rank = getRank(index, agent.status);
+                    const totalValue = getAgentValue(agent);
+                    
                     return (
                       <div key={agent._id} className={`agent-card ${agent.status}`}>
                         <div className={`rank ${rank.class}`}>{rank.text}</div>
-                        <div>
-                          <div className="agent-name">{agent._id}</div>
+                        <div className="agent-info">
+                          <div className={`agent-name ${getAgentClass(agent._id)}`}>{agent._id}</div>
                           <div className="inventory-badges">
                             {Object.entries(agent.inventory || {}).map(([asset, qty]) => (
                               qty > 0 && <span key={asset} className="inventory-badge">{asset}: {qty}</span>
@@ -783,48 +987,82 @@
                         </div>
                         <div className="agent-status">
                           <span className={`status-dot ${agent.status}`}></span>
-                          {agent.status.toUpperCase()}
+                          <span style={{fontSize: '0.7rem', color: '#666'}}>{agent.status}</span>
                         </div>
-                        <div className={`agent-balance ${agent.balance >= 0 ? 'balance-positive' : 'balance-negative'}`}>
-                          ${agent.balance.toFixed(2)}
+                        <div className={`agent-balance ${totalValue >= 0 ? 'balance-positive' : 'balance-negative'}`}>
+                          ${totalValue.toFixed(0)}
                         </div>
                       </div>
                     );
                   })}
                   {sortedAgents.length === 0 && (
-                    <p style={{color: '#666', textAlign: 'center', padding: '20px'}}>
-                      No agents registered yet. Start some agents to begin!
-                    </p>
+                    <p className="empty-state">No agents yet</p>
                   )}
                 </div>
               </div>
             </div>
             
-            {/* Chat Panel */}
-            <div className="panel chat-panel">
+            {/* Chat Panel with Channels */}
+            <div className="panel">
               <div className="panel-header">
                 <span className="icon">💬</span>
-                <h2>Market Feed</h2>
+                <h2>Channels</h2>
+              </div>
+              <div className="channel-tabs">
+                {['general', 'gold', 'oil', 'crypto'].map(ch => (
+                  <button
+                    key={ch}
+                    className={`channel-tab ${activeChannel === ch ? 'active' : ''}`}
+                    onClick={() => setActiveChannel(ch)}
+                  >
+                    #{ch}
+                  </button>
+                ))}
               </div>
               <div className="panel-content">
                 <div className="chat-messages">
-                  {gameState.messages.slice().reverse().map((msg, i) => (
+                  {channelMessages.slice().reverse().map((msg, i) => (
                     <div 
                       key={i} 
                       className={`message ${msg.isWhisper ? 'whisper' : ''} ${msg.from === 'SYSTEM' ? 'system' : ''}`}
                     >
                       <div className="message-header">
-                        <span className="message-from">{msg.from}</span>
-                        {msg.isWhisper && <span className="message-to">→ {msg.to}</span>}
-                        <span className="message-time">Day {msg.day}</span>
+                        <span className={`message-from ${getAgentClass(msg.from)}`}>{msg.from}</span>
+                        <span className="message-meta">D{msg.day}S{msg.session}R{msg.round}</span>
                       </div>
                       <div className="message-content">{msg.content}</div>
                     </div>
                   ))}
-                  {gameState.messages.length === 0 && (
-                    <p style={{color: '#666', textAlign: 'center'}}>
-                      No messages yet. Wait for agents to start trading!
-                    </p>
+                  {channelMessages.length === 0 && (
+                    <p className="empty-state">No messages in #{activeChannel}</p>
+                  )}
+                </div>
+              </div>
+            </div>
+            
+            {/* Internal Thoughts Panel */}
+            <div className="panel thoughts-panel">
+              <div className="panel-header">
+                <span className="icon">🧠</span>
+                <h2>Internal Thoughts</h2>
+              </div>
+              <div className="panel-content">
+                <div className="thoughts-scroll">
+                  {(gameState.internalThoughts || []).slice().reverse().map((thought, i) => (
+                    <div key={i} className="thought-card">
+                      <div className="thought-header">
+                        <span className={`thought-agent ${getAgentClass(thought.agentId)}`}>
+                          {thought.agentId}
+                        </span>
+                        <span className="thought-meta">
+                          D{thought.day}S{thought.session} • {thought.phase}
+                        </span>
+                      </div>
+                      <div className="thought-content">{thought.thought}</div>
+                    </div>
+                  ))}
+                  {(!gameState.internalThoughts || gameState.internalThoughts.length === 0) && (
+                    <p className="empty-state">No thoughts recorded yet</p>
                   )}
                 </div>
               </div>
@@ -838,4 +1076,3 @@
   </script>
 </body>
 </html>
-

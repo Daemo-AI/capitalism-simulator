@@ -1,192 +1,281 @@
 /**
- * THE ORCHESTRATOR - "God Mode" Script
+ * ═══════════════════════════════════════════════════════════════════════════════
+ * THE ORCHESTRATOR - Main Entry Point for the Simulation
+ * ═══════════════════════════════════════════════════════════════════════════════
  * 
- * This script advances time in the simulation.
- * It polls the server to check if all agents are done with their turns,
- * then advances to the next day.
+ * This script runs the entire multi-agent trading simulation.
+ * It connects to the database, initializes agents, and runs the game loop.
+ * 
+ * Usage: npx tsx src/orchestrator/index.ts
+ * 
+ * ═══════════════════════════════════════════════════════════════════════════════
  */
 
-import axios from "axios";
 import { configDotenv } from "dotenv";
+import { connectToDatabase } from "../server/db";
+import {
+  getGameState,
+  updateGameState,
+  initializeAssets,
+  initializeAgents,
+  getAssets,
+  getAgents,
+  createMessage,
+  createInternalThought,
+  createTradeLog,
+  executeTrade,
+  deductRentFromAllAgents,
+  applyRandomWalkToAssets,
+  buildAgentContext,
+  createGameStateManager,
+  refreshGameStateCache,
+  resetGame,
+} from "../server/models";
+import { runSimulation, GameLoopCallbacks } from "./gameLoop";
+import { SIMULATION_CONFIG } from "../config/simulation";
+import { GamePhase, Message, TradeLogEntry, AgentTradeSubmission } from "../shared/types";
 
 configDotenv();
 
-const SERVER_URL = process.env.SERVER_URL || "http://localhost:5000";
-const POLL_INTERVAL_MS = 5000;  // Check every 5 seconds
-const MAX_WAIT_TIME_MS = 60000; // Max 60 seconds per day before forcing advance
-const MAX_DAYS = 100;           // End simulation after 100 days
+// ═══════════════════════════════════════════════════════════════════════════════
+// MAIN
+// ═══════════════════════════════════════════════════════════════════════════════
 
-interface CheckReadyResponse {
-  ready: boolean;
-  agents: Array<{ id: string; actionsRemaining: number }>;
-}
-
-interface GameStateResponse {
-  day: number;
-  status: string;
-  agents: Array<{ _id: string; status: string; balance: number }>;
-}
-
-async function checkReady(): Promise<CheckReadyResponse> {
-  const response = await axios.get<CheckReadyResponse>(`${SERVER_URL}/admin/check-ready`);
-  return response.data;
-}
-
-async function getGameState(): Promise<GameStateResponse> {
-  const response = await axios.get<GameStateResponse>(`${SERVER_URL}/gamestate`);
-  return response.data;
-}
-
-async function advanceDay(): Promise<void> {
-  const response = await axios.post(`${SERVER_URL}/admin/next-day`);
-  console.log(`\n📅 ${response.data.message}`);
-  
-  if (response.data.deaths && response.data.deaths.length > 0) {
-    console.log(`💀 Deaths this day: ${response.data.deaths.join(", ")}`);
-  }
-}
-
-async function startGame(): Promise<void> {
-  await axios.post(`${SERVER_URL}/admin/start`);
-  console.log("🚀 Game started!");
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-async function waitForAgents(): Promise<boolean> {
-  const startTime = Date.now();
-  
-  while (Date.now() - startTime < MAX_WAIT_TIME_MS) {
-    try {
-      const status = await checkReady();
-      
-      if (status.ready) {
-        console.log("✅ All agents have used their action points");
-        return true;
-      }
-      
-      const pendingAgents = status.agents
-        .filter(a => a.actionsRemaining > 0)
-        .map(a => `${a.id}(${a.actionsRemaining}AP)`);
-      
-      console.log(`⏳ Waiting for: ${pendingAgents.join(", ")}`);
-      
-    } catch (error) {
-      console.error("Error checking ready state:", error);
-    }
-    
-    await sleep(POLL_INTERVAL_MS);
-  }
-  
-  console.log("⏰ Timeout reached, forcing day advance");
-  return false;
-}
-
-async function printLeaderboard(state: GameStateResponse): Promise<void> {
-  const alive = state.agents
-    .filter(a => a.status === "alive")
-    .sort((a, b) => b.balance - a.balance);
-  
-  const dead = state.agents.filter(a => a.status === "bankrupt");
-  
-  console.log("\n╔════════════════════════════════════════╗");
-  console.log("║           💰 LEADERBOARD 💰            ║");
-  console.log("╠════════════════════════════════════════╣");
-  
-  alive.forEach((agent, i) => {
-    const medal = i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : "  ";
-    console.log(`║ ${medal} ${agent._id.padEnd(15)} $${agent.balance.toFixed(2).padStart(10)} ║`);
-  });
-  
-  if (dead.length > 0) {
-    console.log("╠────────────────────────────────────────╣");
-    dead.forEach(agent => {
-      console.log(`║ 💀 ${agent._id.padEnd(15)} BANKRUPT        ║`);
-    });
-  }
-  
-  console.log("╚════════════════════════════════════════╝\n");
-}
-
-async function runOrchestrator(): Promise<void> {
+async function main() {
   console.log(`
 ╔════════════════════════════════════════════════════════════════╗
 ║                                                                ║
-║   🎮 THE HUNGER GAMES OF CAPITALISM - ORCHESTRATOR             ║
-║   Connecting to: ${SERVER_URL.padEnd(41)}║
+║   💀 THE HUNGER GAMES OF CAPITALISM - ORCHESTRATOR             ║
+║                                                                ║
+║   Multi-Agent AI Commodities Trading Simulation                ║
 ║                                                                ║
 ╚════════════════════════════════════════════════════════════════╝
   `);
 
   try {
-    // Check initial state
-    let state = await getGameState();
-    console.log(`📊 Current Day: ${state.day}`);
-    console.log(`📊 Game Status: ${state.status}`);
-    console.log(`📊 Agents: ${state.agents.length}`);
-    
-    if (state.agents.length === 0) {
-      console.log("\n⚠️  No agents registered. Waiting for agents to join...");
-      
-      while (state.agents.length === 0) {
-        await sleep(POLL_INTERVAL_MS);
-        state = await getGameState();
-      }
-      
-      console.log(`\n🎉 Agents detected: ${state.agents.map(a => a._id).join(", ")}`);
+    // Connect to database
+    console.log("🔌 Connecting to MongoDB...");
+    await connectToDatabase();
+    console.log("✅ Connected to MongoDB");
+
+    // Check for reset flag
+    if (process.argv.includes("--reset")) {
+      console.log("🔄 Resetting game state...");
+      await resetGame();
     }
-    
-    // Start the game if not already running
-    if (state.status === "waiting") {
-      console.log("\n🚦 Starting the game in 5 seconds...");
-      await sleep(5000);
-      await startGame();
-    }
-    
-    // Main game loop
-    while (true) {
-      state = await getGameState();
-      
-      // Check for game over
-      if (state.status === "finished") {
-        console.log("\n🏁 GAME OVER!");
-        await printLeaderboard(state);
-        break;
-      }
-      
-      // Check max days
-      if (state.day >= MAX_DAYS) {
-        console.log("\n⏰ Maximum days reached. Game ends!");
-        await printLeaderboard(state);
-        break;
-      }
-      
-      console.log(`\n═══════════════ DAY ${state.day} ═══════════════`);
-      await printLeaderboard(state);
-      
-      // Wait for all agents to finish their turns
-      await waitForAgents();
-      
-      // Advance to next day
-      await advanceDay();
-      
-      // Small delay before next iteration
-      await sleep(2000);
-    }
-    
+
+    // Initialize game state
+    console.log("🎮 Initializing game state...");
+    await initializeAssets();
+    await initializeAgents();
+
+    // Create game state manager for broker
+    const gameStateManager = createGameStateManager();
+    await refreshGameStateCache(gameStateManager);
+
+    // Set game status to running
+    await updateGameState({
+      status: "running",
+      phase: "WAITING",
+      startedAt: new Date(),
+    });
+
+    // Send game start message
+    const state = await getGameState();
+    await createMessage({
+      channel: "general",
+      from: "SYSTEM",
+      content: "🚨 THE HUNGER GAMES HAVE BEGUN! May the odds be ever in your favor. 💀",
+      day: state.currentDay,
+      session: 1,
+      round: 0,
+      isWhisper: false,
+    });
+
+    // Define callbacks for the game loop
+    const callbacks: GameLoopCallbacks = {
+      // === Phase change ===
+      onPhaseChange: async (phase: GamePhase, day: number, session: number, round: number) => {
+        await updateGameState({
+          phase,
+          currentDay: day,
+          currentSession: session,
+          currentRound: round,
+        });
+        await refreshGameStateCache(gameStateManager);
+      },
+
+      // === Agent message ===
+      onAgentMessage: async (message: Message) => {
+        await createMessage(message);
+      },
+
+      // === Agent thought ===
+      onAgentThought: async (agentId: string, thought: string, phase: "negotiation" | "trade") => {
+        const state = await getGameState();
+        await createInternalThought({
+          agentId,
+          day: state.currentDay,
+          session: state.currentSession,
+          round: state.currentRound,
+          phase,
+          thought,
+        });
+      },
+
+      // === Trade executed ===
+      onTradeExecuted: async (trade: TradeLogEntry) => {
+        // Trade is already logged in executeTrade, but we can add to #trades channel
+        await createMessage({
+          channel: "trades",
+          from: "SYSTEM",
+          content: `${trade.side === "BUY" ? "🟢" : "🔴"} ${trade.agentId} ${trade.side} ${trade.quantity} ${trade.asset} @ $${trade.price.toFixed(2)}`,
+          day: trade.day,
+          session: trade.session,
+          round: 0,
+          isWhisper: false,
+        });
+      },
+
+      // === Price update ===
+      onPriceUpdate: async (asset: string, oldPrice: number, newPrice: number) => {
+        const change = ((newPrice - oldPrice) / oldPrice * 100).toFixed(1);
+        const emoji = newPrice > oldPrice ? "📈" : "📉";
+        await createMessage({
+          channel: asset.toLowerCase() as any,
+          from: "SYSTEM",
+          content: `${emoji} ${asset} price update: $${oldPrice.toFixed(2)} → $${newPrice.toFixed(2)} (${change}%)`,
+          day: (await getGameState()).currentDay,
+          session: (await getGameState()).currentSession,
+          round: 0,
+          isWhisper: false,
+        });
+        await refreshGameStateCache(gameStateManager);
+      },
+
+      // === Agent death ===
+      onAgentDeath: async (agentId: string) => {
+        const state = await getGameState();
+        await createMessage({
+          channel: "general",
+          from: "SYSTEM",
+          content: `💀 ${agentId} has gone BANKRUPT and been eliminated from the game!`,
+          day: state.currentDay,
+          session: state.currentSession,
+          round: 0,
+          isWhisper: false,
+        });
+        await refreshGameStateCache(gameStateManager);
+      },
+
+      // === Game end ===
+      onGameEnd: async (winner: string | null) => {
+        const state = await getGameState();
+        await updateGameState({
+          status: "finished",
+          phase: "FINISHED",
+          winner: winner || undefined,
+        });
+
+        if (winner) {
+          await createMessage({
+            channel: "general",
+            from: "SYSTEM",
+            content: `🏆 ${winner} is the ULTIMATE CAPITALIST and WINS THE HUNGER GAMES! 🏆`,
+            day: state.currentDay,
+            session: state.currentSession,
+            round: 0,
+            isWhisper: false,
+          });
+        } else {
+          await createMessage({
+            channel: "general",
+            from: "SYSTEM",
+            content: `💀 ALL AGENTS HAVE PERISHED. The market claims another victim.`,
+            day: state.currentDay,
+            session: state.currentSession,
+            round: 0,
+            isWhisper: false,
+          });
+        }
+      },
+
+      // === Get game state ===
+      getGameState: () => gameStateManager,
+
+      // === Get agent context ===
+      getAgentContext: async (agentId: string) => {
+        const state = await getGameState();
+        return buildAgentContext(
+          agentId,
+          state.currentDay,
+          state.currentSession,
+          state.currentRound
+        );
+      },
+
+      // === Execute trades ===
+      executeTradeForAgent: async (
+        agentId: string,
+        trades: AgentTradeSubmission["trades"]
+      ) => {
+        const state = await getGameState();
+        const executedTrades: any[] = [];
+
+        for (const trade of trades) {
+          const result = await executeTrade(
+            agentId,
+            trade.asset,
+            trade.side,
+            trade.quantity,
+            state.currentDay,
+            state.currentSession
+          );
+          executedTrades.push(result);
+        }
+
+        await refreshGameStateCache(gameStateManager);
+        return {
+          success: executedTrades.every((t) => t.success),
+          executedTrades,
+        };
+      },
+
+      // === Deduct rent ===
+      deductRent: async () => {
+        const deaths = await deductRentFromAllAgents();
+        await refreshGameStateCache(gameStateManager);
+        return deaths;
+      },
+
+      // === Apply random walk ===
+      applyRandomWalk: async () => {
+        const state = await getGameState();
+        const updates = await applyRandomWalkToAssets(
+          state.currentDay,
+          state.currentSession
+        );
+        await refreshGameStateCache(gameStateManager);
+        return updates;
+      },
+    };
+
+    // Run the simulation!
+    console.log("\n🎮 Starting simulation...\n");
+    const result = await runSimulation(callbacks);
+
+    console.log(`\n\n═══════════════════════════════════════════════════════════`);
+    console.log(`SIMULATION COMPLETE`);
+    console.log(`═══════════════════════════════════════════════════════════`);
+    console.log(`Winner: ${result.winner || "None"}`);
+    console.log(`Days simulated: ${result.days.length}`);
+    console.log(`═══════════════════════════════════════════════════════════\n`);
+
   } catch (error) {
-    if (axios.isAxiosError(error)) {
-      console.error(`\n❌ Server error: ${error.message}`);
-      console.error("Make sure the World Server is running on", SERVER_URL);
-    } else {
-      console.error("\n❌ Unexpected error:", error);
-    }
+    console.error("❌ Fatal error:", error);
     process.exit(1);
   }
 }
 
-// Run the orchestrator
-runOrchestrator();
-
+// Run!
+main().catch(console.error);
