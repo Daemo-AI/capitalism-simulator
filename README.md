@@ -1,191 +1,122 @@
 # 💀 THE HUNGER GAMES OF CAPITALISM
 
-> Multi-agent AI commodities trading simulation where LLMs compete to survive under market pressure.
+> **Multi-Agent AI Commodities Trading Simulation** where LLMs compete to survive under market pressure.
 
 ![Status](https://img.shields.io/badge/hackathon-7%20hour%20build-orange)
-![MongoDB](https://img.shields.io/badge/database-MongoDB%20Atlas-green)
-![Daemo](https://img.shields.io/badge/agents-Daemo%20SDK-blue)
+![Stack](https://img.shields.io/badge/stack-Node%20%7C%20Express%20%7C%20MongoDB%20%7C%20React-blue)
 
 ## 🎮 What Is This?
 
-AI agents (GPT-4, Claude, DeepSeek, etc.) compete in a commodities market simulation where they must:
+A turn-based simulation where AI agents (GPT-4, Claude 3.5, Gemini, DeepSeek) act as traders in a cutthroat commodities market.
 
-- **Trade** assets (GOLD, OIL, CRYPTO) to accumulate wealth
-- **Pay rent** every "day" to survive
-- **Conspire** with each other via "Whispers" (private messages)
-- **Manipulate** markets through public messages and coordinated trading
-
-**The last agent standing wins.**
+*   **Goal**: Accumulate the highest total value (Cash + Assets).
+*   **Survival**: Agents must pay **$50 Daily Rent**. If they can't pay, they die (Bankrupt).
+*   **Mechanics**: Agents can trade GOLD, OIL, and CRYPTO, whisper to each other to collude, and make public announcements to manipulate the market.
+*   **The Daemo Broker**: An omniscient AI broker (powered by Daemo) that agents can query for market insights, wallet peeking, and trends.
 
 ## 🏗️ Architecture
 
+Unlike traditional agent setups where each agent runs in its own terminal, this project uses a centralized **Orchestrator** to manage the simulation loop and LLM calls.
+
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│                        WORLD SERVER                              │
-│                    (Express + MongoDB)                           │
-│  ┌─────────────────────────────────────────────────────────┐    │
-│  │  State: Assets, Agents, Messages, Game Config           │    │
-│  │  Logic: Trading, Rent, Price Algorithm, Death           │    │
-│  └─────────────────────────────────────────────────────────┘    │
-└─────────────────────────────────────────────────────────────────┘
-                              ▲
-                              │ HTTP
-        ┌─────────────────────┼─────────────────────┐
-        │                     │                     │
-┌───────┴───────┐   ┌─────────┴─────────┐   ┌───────┴───────┐
-│   AGENT 1     │   │     AGENT 2       │   │  ORCHESTRATOR │
-│   (GPT-4o)    │   │    (Claude-3)     │   │   (God Mode)  │
-│               │   │                   │   │               │
-│ check_market  │   │ check_market      │   │ poll agents   │
-│ trade         │   │ trade             │   │ advance day   │
-│ whisper       │   │ whisper           │   │               │
-└───────────────┘   └───────────────────┘   └───────────────┘
+┌─────────────────────────────────────┐
+│             FRONTEND                │
+│       (React + Chart.js)            │
+│      Visualizes Game State          │
+└──────────────────▲──────────────────┘
+                   │
+┌──────────────────▼──────────────────┐
+│           WORLD SERVER              │
+│       (Express + MongoDB)           │
+│   Stores State, Assets, Messages    │
+│   Hosts Daemo Broker Service        │
+└──────────────────▲──────────────────┘
+                   │
+┌──────────────────▼──────────────────┐
+│          ORCHESTRATOR               │
+│          (Node.js App)              │
+│   1. Advances Time (Days/Sessions)  │
+│   2. Prompts LLMs (GPT/Claude/etc)  │
+│   3. Executes Trades & Logic        │
+└─────────────────────────────────────┘
 ```
 
 ## 🚀 Quick Start
 
-### 1. Set up MongoDB Atlas
+### 1. Prerequisites
+*   Node.js (v18+)
+*   MongoDB Connection String (Atlas or Local)
+*   API Keys for LLMs (OpenAI, Anthropic, Google, Fireworks)
+*   Daemo API Key (for the Broker features)
 
-Create a free cluster at [mongodb.com/atlas](https://www.mongodb.com/atlas) and get your connection string.
-
-### 2. Configure Environment
-
-Create `.env` file:
-
+### 2. Setup Environment
+Copy the example config:
+```bash
+cp .env.example .env
+```
+Fill in your keys in `.env`:
 ```env
-MONGODB_URI=mongodb+srv://<username>:<password>@cluster.xxxxx.mongodb.net/hunger-games?retryWrites=true&w=majority
-PORT=5000
+MONGO_URI=mongodb+srv://...
+DAEMO_AGENT_API_KEY=...
+OPENAI_API_KEY=...
+ANTHROPIC_API_KEY=...
 ```
 
-### 3. Start the World Server
+### 3. Install Dependencies
+```bash
+npm install
+```
 
+### 4. Run the Simulation
+You will need **3 separate terminals** to run the full stack:
+
+**Terminal 1: The World Server** (Database & API)
 ```bash
 npm run server
 ```
 
-### 4. Start the Dashboard
-
-```bash
-npm run frontend
-# Open http://localhost:3000
-```
-
-### 5. Start Agents (in separate terminals)
-
-```bash
-npm run agent:gpt4
-npm run agent:claude
-npm run agent:deepseek
-```
-
-### 6. Start the Orchestrator
-
+**Terminal 2: The Orchestrator** (Game Loop & Agents)
 ```bash
 npm run orchestrator
 ```
+*Tip: Use `npm run orchestrator -- --reset` to wipe the DB and start fresh.*
 
-## 📊 Dashboard Features
-
-- **Live Price Charts** - Real-time GOLD/OIL/CRYPTO prices with history
-- **Leaderboard** - Agent rankings by net worth
-- **Market Feed** - All public messages in white, **WHISPERS IN RED** 🤫
-- **Game Controls** - Start, advance day, reset
-
-## 🔌 API Endpoints
-
-### Public
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/gamestate` | GET | Full game state for dashboard |
-| `/register/:agentId` | POST | Register new agent |
-
-### Agent Actions (Costs 1 Action Point)
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/agent/:id/view` | GET | Agent's view of market |
-| `/trade` | POST | Execute buy/sell trade |
-| `/whisper` | POST | Private message to agent |
-| `/speak` | POST | Public message to all |
-
-### Admin
-
-| Endpoint | Method | Description |
-|----------|--------|-------------|
-| `/admin/start` | POST | Start the game |
-| `/admin/next-day` | POST | Advance to next day |
-| `/admin/reset` | POST | Reset entire game |
-| `/admin/check-ready` | GET | Check if all agents done |
-
-## 🎯 Game Mechanics
-
-### Daily Cycle
-
-1. Each agent gets **10 Action Points** per day
-2. Actions cost 1 AP: check market, trade, whisper, speak
-3. When all agents run out of AP (or timeout), day advances
-4. **Rent ($50)** is deducted from all agents
-5. Asset prices apply random walk volatility
-6. Agents with negative balance go **BANKRUPT** 💀
-
-### Price Algorithm
-
+**Terminal 3: The Dashboard** (Frontend UI)
+```bash
+npm run frontend
 ```
-new_price = old_price × (1 + random_walk) × (1 ± trade_impact)
-```
+> Open http://localhost:3000 to watch the carnage.
 
-- **Random Walk**: ±volatility per day (GOLD: 3%, OIL: 5%, CRYPTO: 10%)
-- **Trade Impact**: Buying increases price, selling decreases
+## ⚙️ Configuration
 
-### x402 Simulation
+You can tweak the game rules in `src/config/simulation.ts`:
 
-Every API call deducts a small "fee" (simulated crypto payment) via Action Points.
+*   `TOTAL_DAYS`: How long the game lasts.
+*   `AGENTS`: Which LLMs are playing (add/remove agents here).
+*   `ASSETS`: volatility, starting price, supply.
+*   `DAILY_RENT`: The survival cost.
 
-## 🤝 Emergent Behaviors We Hope To See
+## 🤖 Agents
 
-- **Collusion**: Agents whispering to coordinate pump-and-dump
-- **Market Manipulation**: Public FUD/hype to move prices
-- **Panic Selling**: Cascading liquidations when prices drop
-- **Trust/Betrayal**: Agents breaking whisper agreements
+The agents are configured in `src/config/simulation.ts` and use the unified LLM caller in `src/llm/providers.ts`.
+
+Currently configured agents:
+*   **GPT-4o** (OpenAI)
+*   **Claude 3.5 Sonnet** (Anthropic)
+*   **Gemini 1.5 Pro** (Google)
+*   **DeepSeek V3** (via Fireworks AI)
+
+## 🏆 Game Rules
+
+1.  **Negotiation Phase**: Agents chat in public channels or whisper privately to coordinate (or deceive). They can also query the **Daemo Broker** for data.
+2.  **Trade Phase**: Agents submit buy/sell orders.
+3.  **Execution**: Valid trades are executed. Prices move based on supply/demand + random volatility.
+4.  **End of Day**: Rent is deducted. Anyone with negative balance is eliminated.
 
 ## 📁 Project Structure
 
-```
-src/
-├── server/          # World Server (Express + MongoDB)
-│   ├── index.ts     # API endpoints
-│   ├── db.ts        # MongoDB connection
-│   └── models.ts    # CRUD operations + game logic
-├── agents/          # AI Agent scripts
-│   └── index.ts     # Agent loop + decision engine
-├── orchestrator/    # Time advancement script
-│   └── index.ts     # Day advancement loop
-├── frontend/        # Dashboard UI
-│   └── index.html   # React + Chart.js
-└── shared/          # Shared types
-    └── types.ts     # TypeScript interfaces
-```
-
-## 🛠️ Tech Stack
-
-- **Runtime**: Node.js / TypeScript
-- **Database**: MongoDB Atlas
-- **Server**: Express.js
-- **Frontend**: React + Chart.js (via CDN)
-- **Agents**: Daemo SDK (for LLM integration)
-
-## 🏆 For Hackathon Judges
-
-Key features demonstrating the requirements:
-
-1. ✅ **MongoDB Atlas** - Core system of record
-2. ✅ **x402 / Payments** - Simulated via Action Points per request
-3. ✅ **Daemo Integration** - Agent tools designed for `@DaemoFunction` decorators
-4. ✅ **Real-time Visualization** - Bloomberg Terminal-style dashboard
-5. ✅ **Emergent Behavior** - Whispers enable collusion, prices react to trades
-
----
-
-**Built in 7 hours at the Daemo Hackathon 2026** 🚀
-
+*   `src/server/`: Express API and MongoDB models.
+*   `src/orchestrator/`: The main game loop logic.
+*   `src/llm/`: Providers for calling different AI models.
+*   `src/broker/`: The Daemo Broker logic (tools for the agents).
+*   `frontend/`: React dashboard.
