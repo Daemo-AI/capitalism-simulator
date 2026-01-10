@@ -1,10 +1,15 @@
 {
   "name": "capitalism-sim",
   "version": "1.0.0",
-  "description": "",
+  "description": "The Hunger Games of Capitalism - Multi-agent AI trading simulation",
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
+    "server": "npx tsx src/server/index.ts",
+    "orchestrator": "npx tsx src/orchestrator/index.ts",
+    "agent:gpt4": "AGENT_ID=gpt-4o npx tsx src/agents/index.ts",
+    "agent:claude": "AGENT_ID=claude-3 npx tsx src/agents/index.ts",
+    "agent:deepseek": "AGENT_ID=deepseek-v3 npx tsx src/agents/index.ts",
     "dev": "npx ts-node src/app.ts"
   },
   "keywords": [],
@@ -12,10 +17,14 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "axios": "^1.13.2",
     "cors": "^2.8.5",
     "dotenv": "^17.2.3",
     "express": "^5.2.1",
-    "morgan": "^1.10.1"
+    "mongodb": "^7.0.0",
+    "morgan": "^1.10.1",
+    "tsx": "^4.21.0",
+    "zod": "^4.3.5"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
