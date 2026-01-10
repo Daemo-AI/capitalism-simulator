@@ -31,6 +31,7 @@ import {
   refreshGameStateCache,
   resetGame,
 } from "../server/models";
+import { initializeDaemoService } from "../services/daemoService";
 import { runSimulation, GameLoopCallbacks } from "./gameLoop";
 import { SIMULATION_CONFIG } from "../config/simulation";
 import { GamePhase, Message, TradeLogEntry, AgentTradeSubmission } from "../shared/types";
@@ -72,6 +73,11 @@ async function main() {
     // Create game state manager for broker
     const gameStateManager = createGameStateManager();
     await refreshGameStateCache(gameStateManager);
+
+    // Initialize Daemo Service (Broker)
+    console.log("🤖 Initializing Daemo Broker...");
+    initializeDaemoService(gameStateManager);
+
 
     // Set game status to running
     await updateGameState({

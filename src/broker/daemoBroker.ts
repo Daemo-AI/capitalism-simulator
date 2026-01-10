@@ -18,6 +18,7 @@
  * ═══════════════════════════════════════════════════════════════════════════════
  */
 
+import { DaemoFunction } from "../daemo";
 import { z } from "zod";
 import { SIMULATION_CONFIG, ASSET_IDS } from "../config/simulation";
 import {

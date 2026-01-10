@@ -27,6 +27,7 @@ import {
   Message,
 } from "../shared/types";
 import { DaemoBroker, GameStateManager } from "../broker/daemoBroker";
+import { getDaemoAgent } from "../services/daemoService";
 import callLLM, {
   parseNegotiationResponse,
   parseTradeSubmission,
@@ -137,11 +138,13 @@ async function runNegotiationRound(
       // Process broker queries (in-band)
       let brokerResults: Record<string, unknown> = {};
       if (response.brokerQueries && response.brokerQueries.length > 0) {
-        broker.setRequestingAgent(agentId);
+        broker.setRequestingAgent(agentId); // Set context on broker directly (or via agent context if we supported it)
+        const daemoAgent = getDaemoAgent();
+        
         for (const query of response.brokerQueries) {
           try {
-            // Simple query parsing - in a real implementation, you'd use NLP
-            const result = await processBrokerQuery(broker, query);
+            // Use Daemo Intelligent Agent to route query
+            const result = await daemoAgent.processQuery(query, agentId);
             brokerResults[query] = result;
           } catch (error: any) {
             brokerResults[query] = { error: error.message };
@@ -196,54 +199,6 @@ async function runNegotiationRound(
   return { round, agentResponses, allReady };
 }
 
-/**
- * Simple broker query processor
- * In production, you'd use the Daemo engine for NLP
- */
-async function processBrokerQuery(
-  broker: DaemoBroker,
-  query: string
-): Promise<unknown> {
-  const queryLower = query.toLowerCase();
-  
-  if (queryLower.includes("price")) {
-    const assetMatch = queryLower.match(/gold|oil|crypto/i);
-    const asset = assetMatch ? assetMatch[0].toUpperCase() : "ALL";
-    return broker.checkPrice({ asset: asset as any });
-  }
-  
-  if (queryLower.includes("trend") || queryLower.includes("history")) {
-    const assetMatch = queryLower.match(/gold|oil|crypto/i);
-    const asset = assetMatch ? assetMatch[0].toUpperCase() : "GOLD";
-    return broker.checkTrends({ asset: asset as any, periods: 10 });
-  }
-  
-  if (queryLower.includes("wallet") || queryLower.includes("holding")) {
-    const agentMatch = queryLower.match(/gpt-4o|claude-3|gemini-pro|deepseek-v3/i);
-    return broker.checkWallet({ agentId: agentMatch?.[0] });
-  }
-  
-  if (queryLower.includes("leaderboard") || queryLower.includes("ranking")) {
-    return broker.getLeaderboard({});
-  }
-  
-  if (queryLower.includes("trade") && queryLower.includes("history")) {
-    return broker.getTradeHistory({ limit: 20, asset: "ALL" });
-  }
-  
-  if (queryLower.includes("supply") || queryLower.includes("inventory")) {
-    return broker.checkSupply({});
-  }
-  
-  if (queryLower.includes("analysis") || queryLower.includes("analyze")) {
-    const assetMatch = queryLower.match(/gold|oil|crypto/i);
-    const asset = assetMatch ? assetMatch[0].toUpperCase() : "GOLD";
-    return broker.getMarketAnalysis({ asset: asset as any });
-  }
-  
-  // Default: return prices
-  return broker.checkPrice({ asset: "ALL" });
-}
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TRADE SESSION
