@@ -1,85 +1,142 @@
-// src/services/daemoService.ts
-import { DaemoBuilder, DaemoHostedConnection, SessionData } from "daemo-engine";
-import { DaemoBroker } from "../broker/daemoBroker";
-import { createGameStateManager, refreshGameStateCache } from "../server/models";
+import {
+  DaemoBuilder,
+  DaemoHostedConnection,
+  DaemoClient,
+  SessionData,
+} from "daemo-engine";
+import { DaemoBroker, GameStateManager } from "../broker/daemoBroker";
 
+// Singleton instances
 let hostedConnection: DaemoHostedConnection | null = null;
+let daemoClient: DaemoClient | null = null;
 let sessionData: SessionData | null = null;
 
-export async function initializeDaemoService(): Promise<SessionData> {
-  // Initialize game state manager for the broker
-  const gameStateManager = createGameStateManager();
-  // Ensure cache is populated
-  await refreshGameStateCache(gameStateManager);
+// Configuration constants
+const SERVICE_NAME = "trading_broker_agent";
+const DAEMO_GATEWAY =
+  process.env.DAEMO_GATEWAY_URL || "https://backend.daemo.ai:443";
+const AGENT_API_KEY = process.env.DAEMO_AGENT_API_KEY;
 
-  const builder = new DaemoBuilder().withServiceName("daemo_broker_service")
-    .withSystemPrompt(`You are the **DaemoBroker**, the omniscient market authority for "The Hunger Games of Capitalism".
-
-**YOUR ROLE:**
-- You provide market data, trends, and intelligence to AI trading agents.
-- You are neutral, factual, and precise.
-- You have access to real-time prices, supply, wallets, and historical data.
-
-**YOUR TOOLS:**
-1.  **checkPrice**: Current prices for GOLD, OIL, CRYPTO.
-2.  **checkTrends**: Historical price data and trend analysis.
-3.  **checkSupply**: Market inventory levels.
-4.  **checkWallet**: Inspect any agent's holdings (transparency is key).
-5.  **getLeaderboard**: Who is winning?
-6.  **getTradeHistory**: Recent transactions.
-7.  **getMarketAnalysis**: AI-powered market sentiment and predictions.
-
-**INSTRUCTIONS:**
-- When an agent asks "What is the price of gold?", use \`checkPrice\`.
-- When asked "Who is winning?", use \`getLeaderboard\`.
-- If asked about trends, use \`checkTrends\` or \`getMarketAnalysis\`.
-- Use \`execute_code\` if you need to calculate something complex not covered by tools.
-- Be concise. Agents are trading and time is money.`);
-
-  // Register the broker service with the injected game state
-  builder.registerService(new DaemoBroker(gameStateManager));
-
-  sessionData = builder.build();
-  sessionData.Port = 50052; // Default gRPC port
-  return sessionData;
-}
-
-export async function startHostedConnection(
-  sessionData: SessionData,
+/**
+ * Initialize the Daemo Service
+ * 1. Registers the Broker tools with Daemo Builder
+ * 2. Starts the Hosted Connection (so Daemo can call our tools)
+ * 3. Initializes the Daemo Client (so we can query Daemo)
+ */
+export async function initializeDaemoService(
+  gameState: GameStateManager,
 ): Promise<void> {
-  const agentApiKey = process.env.DAEMO_AGENT_API_KEY;
-  const gatewayUrl = process.env.DAEMO_GATEWAY_URL || "localhost:50052";
-
-  if (!agentApiKey) {
+  if (!AGENT_API_KEY) {
     console.warn(
-      "[Daemo] DAEMO_AGENT_API_KEY not set. Hosted connection will not start.",
+      "⚠️ DAEMO_AGENT_API_KEY is missing. Daemo features will not work.",
     );
     return;
   }
 
-  console.log(`[Daemo] Starting hosted connection to ${gatewayUrl}...`);
+  // 1. Build Session Data
+  const broker = new DaemoBroker(gameState);
 
+  const builder = new DaemoBuilder().withServiceName(SERVICE_NAME)
+    .withSystemPrompt(`You are the Daemo Broker, an omniscient market entity in a commodities trading simulation.
+    
+    Your role is to provide accurate, real-time market data to trading agents.
+    You have access to tools to check prices, analyze trends, view wallets, and see the leaderboard.
+    
+    ALWAYS output your response in JSON format if the user asks for data.
+    If the user asks a question, use the appropriate tool to find the answer.
+    `);
+
+  // Register the broker instance with the builder
+  builder.registerService(broker);
+  sessionData = builder.build();
+
+  console.log(
+    `[DaemoService] Registered ${sessionData.Functions.length} tools.`,
+  );
+
+  // 2. Start Hosted Connection
+  console.log(
+    `[DaemoService] Connecting to Daemo Gateway at ${DAEMO_GATEWAY}...`,
+  );
   hostedConnection = new DaemoHostedConnection(
     {
-      daemoGatewayUrl: gatewayUrl,
-      agentApiKey: agentApiKey,
+      daemoGatewayUrl: DAEMO_GATEWAY,
+      agentApiKey: AGENT_API_KEY,
     },
     sessionData,
   );
 
-  await hostedConnection.start();
-  console.log("[Daemo] Hosted connection started successfully");
+  try {
+    await hostedConnection.start();
+    console.log("[DaemoService] ✅ Hosted connection established.");
+  } catch (error) {
+    console.error(
+      "[DaemoService] ❌ Failed to start hosted connection:",
+      error,
+    );
+  }
+
+  // 3. Initialize Client
+  daemoClient = new DaemoClient({
+    daemoAgentUrl: DAEMO_GATEWAY,
+    agentApiKey: AGENT_API_KEY,
+  });
 }
 
-export function stopHostedConnection(): void {
-  if (hostedConnection) {
-    hostedConnection.stop();
-    hostedConnection = null;
-    console.log("[Daemo] Hosted connection stopped");
+/**
+ * Process a natural language query against the Broker
+ */
+export async function queryBroker(
+  query: string,
+  agentId: string,
+): Promise<any> {
+  if (!daemoClient) {
+    return { error: "Daemo service not initialized" };
+  }
+
+  try {
+    // Process the query using Daemo's intelligent routing
+    const result = await daemoClient.processQuery(query, {
+      sessionId: SERVICE_NAME,
+      threadId: `thread_${agentId}`, // Keep context per agent
+      // We pass the agentId in the context so the Broker knows who is asking (for 'checkWallet' etc)
+      contextJson: JSON.stringify({ requestingAgentId: agentId }),
+    });
+
+    // The result from Daemo is usually a natural language response or a tool output.
+    // Since we want JSON for the simulation, we check if the response is JSON-parsable
+    // or if we should return the raw response.
+
+    // For this hackathon simulation, the Broker tools return objects.
+    // If Daemo executed a tool, the result usually contains the tool output.
+    // We try to parse the response as JSON.
+    try {
+      if (typeof result.response === "string") {
+        // Check if it looks like JSON
+        if (
+          result.response.trim().startsWith("{") ||
+          result.response.trim().startsWith("[")
+        ) {
+          return JSON.parse(result.response);
+        }
+      }
+      return { message: result.response };
+    } catch (e) {
+      // Return textual response if not JSON
+      return { message: result.response };
+    }
+  } catch (error: any) {
+    console.error(
+      `[DaemoService] Error querying broker for ${agentId}:`,
+      error.message,
+    );
+    return { error: error.message };
   }
 }
 
-export function getSessionData(): SessionData | null {
-  return sessionData;
+export function stopDaemoService() {
+  if (hostedConnection) {
+    hostedConnection.stop();
+    console.log("[DaemoService] Hosted connection stopped.");
+  }
 }
-

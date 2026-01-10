@@ -34,10 +34,12 @@ import {
   resetGame,
   deductRentFromAllAgents,
   applyRandomWalkToAssets,
+  createGameStateManager,
+  refreshGameStateCache,
 } from "./models";
 import { SIMULATION_CONFIG } from "../config/simulation";
 import { GameStateResponse } from "../shared/types";
-import { initializeDaemoService, startHostedConnection } from "../services/daemoService";
+import { initializeDaemoService } from "../services/daemoService";
 import agentController from "../controllers/agentController";
 
 configDotenv();
@@ -348,14 +350,14 @@ async function startServer() {
 
     // Initialize Daemo Service
     console.log("\n=== Initializing Daemo Service ===");
-    const sessionData = await initializeDaemoService();
-    console.log(
-      `Registered ${sessionData.Functions.length} functions with Daemo`,
-    );
-
-    // Start hosted connection if API key is provided
-    await startHostedConnection(sessionData);
     
+    // Create game state manager for the broker
+    const gameStateManager = createGameStateManager();
+    await refreshGameStateCache(gameStateManager);
+    
+    // Start the service (includes hosted connection)
+    await initializeDaemoService(gameStateManager);
+
     // Start Express server
     app.listen(PORT, () => {
       console.log(`

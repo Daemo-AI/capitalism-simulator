@@ -5,13 +5,11 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
+    "build": "tsc",
     "server": "npx tsx src/server/index.ts",
     "orchestrator": "npx tsx src/orchestrator/index.ts",
-    "agent:gpt4": "AGENT_ID=gpt-4o npx tsx src/agents/index.ts",
-    "agent:claude": "AGENT_ID=claude-3 npx tsx src/agents/index.ts",
-    "agent:deepseek": "AGENT_ID=deepseek-v3 npx tsx src/agents/index.ts",
-    "frontend": "npx serve src/frontend -p 3000",
-    "dev": "npx ts-node src/app.ts"
+    "frontend": "npx serve frontend",
+    "dev": "concurrently \"npm run server\" \"npm run orchestrator\""
   },
   "keywords": [],
   "author": "",
@@ -29,7 +27,7 @@
     "morgan": "^1.10.1",
     "reflect-metadata": "^0.2.2",
     "tsx": "^4.21.0",
-    "zod": "^3.25.76",
+    "zod": "^4.3.5",
     "zod-to-json-schema": "^3.25.1"
   },
   "devDependencies": {
