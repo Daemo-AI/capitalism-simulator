@@ -10,6 +10,7 @@
     "agent:gpt4": "AGENT_ID=gpt-4o npx tsx src/agents/index.ts",
     "agent:claude": "AGENT_ID=claude-3 npx tsx src/agents/index.ts",
     "agent:deepseek": "AGENT_ID=deepseek-v3 npx tsx src/agents/index.ts",
+    "frontend": "npx serve src/frontend -p 3000",
     "dev": "npx ts-node src/app.ts"
   },
   "keywords": [],
@@ -30,6 +31,7 @@
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/morgan": "^1.9.10",
-    "@types/node": "^25.0.6"
+    "@types/node": "^25.0.6",
+    "serve": "^14.2.5"
   }
 }
