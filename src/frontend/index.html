@@ -42,7 +42,7 @@
       --agent-gpt: #10a37f;
       --agent-claude: #d97757;
       --agent-gemini: #4285f4;
-      --agent-deepseek: #6366f1;
+      --agent-fireworks: #f97316;
     }
     
     * {
@@ -361,7 +361,7 @@
     .agent-name.gpt { color: var(--agent-gpt); }
     .agent-name.claude { color: var(--agent-claude); }
     .agent-name.gemini { color: var(--agent-gemini); }
-    .agent-name.deepseek { color: var(--agent-deepseek); }
+    .agent-name.fireworks { color: var(--agent-fireworks); }
     
     .inventory-badges {
       display: flex;
@@ -514,7 +514,7 @@
     .message-from.gpt { color: var(--agent-gpt); }
     .message-from.claude { color: var(--agent-claude); }
     .message-from.gemini { color: var(--agent-gemini); }
-    .message-from.deepseek { color: var(--agent-deepseek); }
+    .message-from.fireworks { color: var(--agent-fireworks); }
     .message-from.system { color: var(--accent-purple); }
     
     .message-meta {
@@ -567,7 +567,7 @@
     .thought-agent.gpt { color: var(--agent-gpt); }
     .thought-agent.claude { color: var(--agent-claude); }
     .thought-agent.gemini { color: var(--agent-gemini); }
-    .thought-agent.deepseek { color: var(--agent-deepseek); }
+    .thought-agent.fireworks { color: var(--agent-fireworks); }
     
     .thought-meta {
       color: var(--text-muted);
@@ -719,7 +719,7 @@
       if (agentId?.includes('gpt')) return 'gpt';
       if (agentId?.includes('claude')) return 'claude';
       if (agentId?.includes('gemini')) return 'gemini';
-      if (agentId?.includes('deepseek')) return 'deepseek';
+      if (agentId?.includes('fireworks')) return 'fireworks';
       if (agentId === 'SYSTEM') return 'system';
       return '';
     };

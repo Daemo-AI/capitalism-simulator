@@ -23,7 +23,7 @@ import {
 // TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export type LLMProvider = "openai" | "anthropic" | "google" | "deepseek";
+export type LLMProvider = "openai" | "anthropic" | "google" | "fireworks";
 
 export interface LLMMessage {
   role: "system" | "user" | "assistant";
@@ -46,7 +46,7 @@ const ENDPOINTS = {
   openai: "https://api.openai.com/v1/chat/completions",
   anthropic: "https://api.anthropic.com/v1/messages",
   google: "https://generativelanguage.googleapis.com/v1beta/models",
-  deepseek: "https://api.deepseek.com/v1/chat/completions",
+  fireworks: "https://api.fireworks.ai/inference/v1/chat/completions",
 };
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -191,19 +191,20 @@ async function callGoogle(
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// DEEPSEEK
+// FIREWORKS AI (Chinese models: DeepSeek, Kimi, GLM)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-async function callDeepSeek(
+async function callFireworks(
   messages: LLMMessage[],
-  model: string = "deepseek-chat"
+  model: string = "accounts/fireworks/models/deepseek-v3p2"
 ): Promise<LLMResponse> {
-  const apiKey = SIMULATION_CONFIG.LLM_KEYS.DEEPSEEK;
-  if (!apiKey) throw new Error("DEEPSEEK_API_KEY not configured");
+  const apiKey = SIMULATION_CONFIG.LLM_KEYS.FIREWORKS;
+  if (!apiKey) throw new Error("FIREWORKS_API_KEY not configured");
 
-  // DeepSeek uses OpenAI-compatible API
+  // Fireworks uses OpenAI-compatible API
+  // Available models: deepseek-v3p2, kimi-k2-thinking, glm-4p7
   const response = await axios.post(
-    ENDPOINTS.deepseek,
+    ENDPOINTS.fireworks,
     {
       model,
       messages,
@@ -248,8 +249,8 @@ export async function callLLM(
         return await callAnthropic(messages, model);
       case "google":
         return await callGoogle(messages, model);
-      case "deepseek":
-        return await callDeepSeek(messages, model);
+      case "fireworks":
+        return await callFireworks(messages, model);
       default:
         throw new Error(`Unknown provider: ${provider}`);
     }

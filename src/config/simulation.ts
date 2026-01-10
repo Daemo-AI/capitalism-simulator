@@ -142,12 +142,12 @@ export const SIMULATION_CONFIG = {
       emoji: "💎",
     },
     {
-      id: "deepseek-v3",
-      displayName: "DeepSeek V3",
-      provider: "deepseek",
-      model: "deepseek-chat",
-      color: "#6366f1",       // Indigo
-      emoji: "🔮",
+      id: "fireworks-cn",
+      displayName: "Fireworks CN",
+      provider: "fireworks",
+      model: "accounts/fireworks/models/deepseek-v3p2",  // Can also use: kimi-k2-thinking, glm-4p7
+      color: "#f97316",       // Orange (Fireworks brand)
+      emoji: "🔥",
     },
   ],
   
@@ -218,7 +218,14 @@ export const SIMULATION_CONFIG = {
     OPENAI: process.env.OPENAI_API_KEY,
     ANTHROPIC: process.env.ANTHROPIC_API_KEY,
     GOOGLE: process.env.GOOGLE_API_KEY,
-    DEEPSEEK: process.env.DEEPSEEK_API_KEY,
+    FIREWORKS: process.env.FIREWORKS_API_KEY,
+  },
+  
+  // Available Fireworks models (Chinese LLMs)
+  FIREWORKS_MODELS: {
+    DEEPSEEK_V3: "accounts/fireworks/models/deepseek-v3p2",
+    KIMI_K2: "accounts/fireworks/models/kimi-k2-thinking",
+    GLM_4: "accounts/fireworks/models/glm-4p7",
   },
   
   // ═══════════════════════════════════════════════════════════════════════════
