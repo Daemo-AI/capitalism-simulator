@@ -118,26 +118,26 @@ export const SIMULATION_CONFIG = {
   
   AGENTS: [
     {
-      id: "gpt-4o",
-      displayName: "GPT-4o",
+      id: "gpt-5.2",
+      displayName: "GPT-5.2",
       provider: "openai",
-      model: "gpt-4o",
+      model: "gpt-5.2-2025-12-11",
       color: "#10a37f",       // OpenAI green
       emoji: "🤖",
     },
     {
-      id: "claude-4",
-      displayName: "Claude Sonnet 4",
+      id: "claude-4.5",
+      displayName: "Claude Opus 4.5",
       provider: "anthropic",
-      model: "claude-sonnet-4-20250514",
+      model: "claude-opus-4-5-20251101",
       color: "#d97757",       // Anthropic orange
       emoji: "🧠",
     },
     {
-      id: "gemini-2",
-      displayName: "Gemini 2.0 Flash",
+      id: "gemini-3",
+      displayName: "Gemini 3 Pro",
       provider: "google",
-      model: "gemini-2.0-flash",
+      model: "gemini-3-pro-preview",
       color: "#4285f4",       // Google blue
       emoji: "💎",
     },
