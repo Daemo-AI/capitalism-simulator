@@ -7,6 +7,7 @@
  * - Game state API for the frontend dashboard
  * - Admin endpoints for manual control
  * - Real-time updates via polling
+ * - Daemo AI Agent endpoints (Hosted Connection)
  * 
  * The actual simulation is run by the orchestrator (src/orchestrator/index.ts)
  * 
@@ -36,6 +37,8 @@ import {
 } from "./models";
 import { SIMULATION_CONFIG } from "../config/simulation";
 import { GameStateResponse } from "../shared/types";
+import { initializeDaemoService, startHostedConnection } from "../services/daemoService";
+import agentController from "../controllers/agentController";
 
 configDotenv();
 
@@ -45,6 +48,7 @@ const app = express();
 app.use(morgan("dev"));
 app.use(cors());
 app.use(express.json());
+app.use(express.urlencoded({ extended: true })); // Added for agent controller
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // PUBLIC ENDPOINTS
@@ -67,6 +71,7 @@ app.get("/", (_req: Request, res: Response) => {
       adminReset: "POST /admin/reset - Reset game",
       adminStart: "POST /admin/start - Mark game as started",
       adminNextDay: "POST /admin/next-day - Manually advance day",
+      agentQuery: "POST /agent/query - Query the Daemo Agent",
     },
   });
 });
@@ -217,6 +222,17 @@ app.get("/config", (_req: Request, res: Response) => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// DAEMO AGENT ENDPOINTS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+app.post("/agent/query", agentController.processQuery);
+app.post("/agent/query-stream", agentController.processQueryStreamed);
+app.post("/agent/threads", agentController.createThread);
+app.get("/agent/threads", agentController.listThreads);
+app.get("/agent/threads/:threadId", agentController.getThread);
+app.delete("/agent/threads/:threadId", agentController.deleteThread);
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // ADMIN ENDPOINTS
 // ═══════════════════════════════════════════════════════════════════════════════
 
@@ -329,6 +345,16 @@ async function startServer() {
     // Initialize data
     await initializeAssets();
     await initializeAgents();
+
+    // Initialize Daemo Service
+    console.log("\n=== Initializing Daemo Service ===");
+    const sessionData = await initializeDaemoService();
+    console.log(
+      `Registered ${sessionData.Functions.length} functions with Daemo`,
+    );
+
+    // Start hosted connection if API key is provided
+    await startHostedConnection(sessionData);
     
     // Start Express server
     app.listen(PORT, () => {
@@ -340,14 +366,8 @@ async function startServer() {
 ║                                                                ║
 ║   Endpoints:                                                   ║
 ║   • GET  /gamestate       - Full game state for dashboard      ║
-║   • GET  /channels/:id    - Channel messages                   ║
-║   • GET  /thoughts        - Internal thoughts (judges)         ║
-║   • GET  /trades          - Trade history                      ║
-║   • GET  /agents/:id      - Agent details                      ║
-║   • GET  /config          - Simulation config                  ║
+║   • POST /agent/query     - Query Daemo Agent (AI Broker)      ║
 ║   • POST /admin/reset     - Reset game                         ║
-║   • POST /admin/start     - Start game                         ║
-║   • POST /admin/next-day  - Advance day                        ║
 ║                                                                ║
 ║   Run the orchestrator separately:                             ║
 ║   npx tsx src/orchestrator/index.ts                            ║

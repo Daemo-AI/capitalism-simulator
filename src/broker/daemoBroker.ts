@@ -18,7 +18,7 @@
  * ═══════════════════════════════════════════════════════════════════════════════
  */
 
-import { DaemoFunction } from "../daemo";
+import { DaemoFunction } from "daemo-engine";
 import { z } from "zod";
 import { SIMULATION_CONFIG, ASSET_IDS } from "../config/simulation";
 import {
@@ -155,6 +155,13 @@ export class DaemoBroker {
   /**
    * Get current prices for all commodities or a specific one
    */
+  @DaemoFunction({
+    description: "Get current prices for all commodities or a specific one. Returns price, change since last session, and change since start of day.",
+    category: "Market Data",
+    tags: ["price", "market", "commodities"],
+    inputSchema: CheckPriceInput,
+    outputSchema: CheckPriceOutput,
+  })
   async checkPrice(
     input: CheckPriceInputType
   ): Promise<z.infer<typeof CheckPriceOutput>> {
@@ -197,6 +204,13 @@ export class DaemoBroker {
   /**
    * Get price history and trend analysis for an asset
    */
+  @DaemoFunction({
+    description: "Get price history and trend analysis for a specific asset. Shows trend direction, percent change, high/low, and historical data.",
+    category: "Market Analysis",
+    tags: ["trends", "history", "analysis"],
+    inputSchema: CheckTrendsInput,
+    outputSchema: CheckTrendsOutput,
+  })
   async checkTrends(
     input: CheckTrendsInputType
   ): Promise<z.infer<typeof CheckTrendsOutput>> {
@@ -248,6 +262,13 @@ export class DaemoBroker {
   /**
    * Check available supply/inventory in the market for each asset
    */
+  @DaemoFunction({
+    description: "Check available supply/inventory in the market for each asset. Shows total available, traded today, and average volume.",
+    category: "Market Data",
+    tags: ["supply", "inventory", "volume"],
+    inputSchema: CheckSupplyInput,
+    outputSchema: CheckSupplyOutput,
+  })
   async checkSupply(
     _input: z.infer<typeof CheckSupplyInput>
   ): Promise<z.infer<typeof CheckSupplyOutput>> {
@@ -284,6 +305,13 @@ export class DaemoBroker {
   /**
    * Check wallets of all agents - see everyone's cash + inventory
    */
+  @DaemoFunction({
+    description: "See all agents' wallets including cash, inventory holdings, and total portfolio value. Can filter by specific agent.",
+    category: "Intelligence",
+    tags: ["wallet", "agents", "holdings", "cash"],
+    inputSchema: CheckWalletInput,
+    outputSchema: CheckWalletOutput,
+  })
   async checkWallet(
     input: CheckWalletInputType
   ): Promise<z.infer<typeof CheckWalletOutput>> {
@@ -340,6 +368,13 @@ export class DaemoBroker {
   /**
    * Get the leaderboard - who has the most total value
    */
+  @DaemoFunction({
+    description: "Get the current leaderboard showing rankings by total value. Includes rank, total value, cash, and status for all agents.",
+    category: "Intelligence",
+    tags: ["leaderboard", "rankings", "status"],
+    inputSchema: GetLeaderboardInput,
+    outputSchema: GetLeaderboardOutput,
+  })
   async getLeaderboard(
     _input: z.infer<typeof GetLeaderboardInput>
   ): Promise<z.infer<typeof GetLeaderboardOutput>> {
@@ -388,6 +423,13 @@ export class DaemoBroker {
   /**
    * Get recent trade history from all agents
    */
+  @DaemoFunction({
+    description: "Get recent trade history from all agents. Can filter by asset or specific agent. Shows all executed trades.",
+    category: "Market Data",
+    tags: ["trades", "history", "transactions"],
+    inputSchema: GetTradeHistoryInput,
+    outputSchema: GetTradeHistoryOutput,
+  })
   async getTradeHistory(
     input: GetTradeHistoryInputType
   ): Promise<z.infer<typeof GetTradeHistoryOutput>> {
@@ -420,6 +462,13 @@ export class DaemoBroker {
   /**
    * Get AI-generated market analysis for an asset
    */
+  @DaemoFunction({
+    description: "Get comprehensive market analysis for an asset including trend, buy/sell pressure, top holder, volatility index, and recommendation.",
+    category: "Market Analysis",
+    tags: ["analysis", "prediction", "strategy"],
+    inputSchema: GetMarketAnalysisInput,
+    outputSchema: GetMarketAnalysisOutput,
+  })
   async getMarketAnalysis(
     input: GetMarketAnalysisInputType
   ): Promise<z.infer<typeof GetMarketAnalysisOutput>> {
@@ -489,92 +538,6 @@ export class DaemoBroker {
       recommendation,
     };
   }
-
-  // ═══════════════════════════════════════════════════════════════════════════
-  // TOOL REGISTRY (for programmatic access)
-  // ═══════════════════════════════════════════════════════════════════════════
-
-  /**
-   * Get all available tools and their schemas
-   */
-  getToolDefinitions() {
-    return [
-      {
-        name: "checkPrice",
-        description:
-          "Get current prices for all commodities or a specific one. Returns price, change since last session, and change since start of day.",
-        inputSchema: CheckPriceInput,
-        outputSchema: CheckPriceOutput,
-      },
-      {
-        name: "checkTrends",
-        description:
-          "Get price history and trend analysis for a specific asset. Shows trend direction, percent change, high/low, and historical data.",
-        inputSchema: CheckTrendsInput,
-        outputSchema: CheckTrendsOutput,
-      },
-      {
-        name: "checkSupply",
-        description:
-          "Check available supply/inventory in the market for each asset. Shows total available, traded today, and average volume.",
-        inputSchema: CheckSupplyInput,
-        outputSchema: CheckSupplyOutput,
-      },
-      {
-        name: "checkWallet",
-        description:
-          "See all agents' wallets including cash, inventory holdings, and total portfolio value. Can filter by specific agent.",
-        inputSchema: CheckWalletInput,
-        outputSchema: CheckWalletOutput,
-      },
-      {
-        name: "getLeaderboard",
-        description:
-          "Get the current leaderboard showing rankings by total value. Includes rank, total value, cash, and status for all agents.",
-        inputSchema: GetLeaderboardInput,
-        outputSchema: GetLeaderboardOutput,
-      },
-      {
-        name: "getTradeHistory",
-        description:
-          "Get recent trade history from all agents. Can filter by asset or specific agent. Shows all executed trades.",
-        inputSchema: GetTradeHistoryInput,
-        outputSchema: GetTradeHistoryOutput,
-      },
-      {
-        name: "getMarketAnalysis",
-        description:
-          "Get comprehensive market analysis for an asset including trend, buy/sell pressure, top holder, volatility index, and recommendation.",
-        inputSchema: GetMarketAnalysisInput,
-        outputSchema: GetMarketAnalysisOutput,
-      },
-    ];
-  }
-
-  /**
-   * Execute a tool by name (for LLM integration)
-   */
-  async executeTool(toolName: string, input: unknown): Promise<unknown> {
-    switch (toolName) {
-      case "checkPrice":
-        return this.checkPrice(CheckPriceInput.parse(input));
-      case "checkTrends":
-        return this.checkTrends(CheckTrendsInput.parse(input));
-      case "checkSupply":
-        return this.checkSupply(CheckSupplyInput.parse(input));
-      case "checkWallet":
-        return this.checkWallet(CheckWalletInput.parse(input));
-      case "getLeaderboard":
-        return this.getLeaderboard(GetLeaderboardInput.parse(input));
-      case "getTradeHistory":
-        return this.getTradeHistory(GetTradeHistoryInput.parse(input));
-      case "getMarketAnalysis":
-        return this.getMarketAnalysis(GetMarketAnalysisInput.parse(input));
-      default:
-        throw new Error(`Unknown tool: ${toolName}`);
-    }
-  }
 }
 
 export default DaemoBroker;
-

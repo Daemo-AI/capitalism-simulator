@@ -14,6 +14,7 @@
  * ═══════════════════════════════════════════════════════════════════════════════
  */
 
+import { DaemoClient } from "daemo-engine";
 import { SIMULATION_CONFIG, AGENT_IDS, ASSET_IDS } from "../config/simulation";
 import {
   AgentContext,
@@ -27,7 +28,6 @@ import {
   Message,
 } from "../shared/types";
 import { DaemoBroker, GameStateManager } from "../broker/daemoBroker";
-import { getDaemoAgent } from "../services/daemoService";
 import callLLM, {
   parseNegotiationResponse,
   parseTradeSubmission,
@@ -85,6 +85,23 @@ function getAgentProvider(agentId: string): { provider: LLMProvider; model: stri
   };
 }
 
+// Lazy-load Daemo Client
+let daemoClient: DaemoClient | null = null;
+function getDaemoClient(): DaemoClient {
+  if (!daemoClient) {
+    const agentUrl = process.env.DAEMO_GATEWAY_URL || "localhost:50052";
+    const apiKey = process.env.DAEMO_AGENT_API_KEY;
+    if (!apiKey) {
+      console.warn("⚠️ DAEMO_AGENT_API_KEY missing. Broker queries might fail.");
+    }
+    daemoClient = new DaemoClient({
+      daemoAgentUrl: agentUrl,
+      agentApiKey: apiKey,
+    });
+  }
+  return daemoClient;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // NEGOTIATION ROUND
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -135,18 +152,55 @@ async function runNegotiationRound(
         await callbacks.onAgentThought(agentId, response.internalThoughts, "negotiation");
       }
       
-      // Process broker queries (in-band)
+      // Process broker queries using DAEMO ENGINE
       let brokerResults: Record<string, unknown> = {};
       if (response.brokerQueries && response.brokerQueries.length > 0) {
-        broker.setRequestingAgent(agentId); // Set context on broker directly (or via agent context if we supported it)
-        const daemoAgent = getDaemoAgent();
+        // Set the requesting agent context on the broker instance 
+        // (Note: Daemo Client calls the broker via gRPC/HTTP, so we might need to pass context differently
+        // but for now, we rely on the injected state manager in the broker service)
+        
+        // However, we want to set the "requesting agent" ID so checkWallet works.
+        // Since Daemo is running in-process via HostedConnection but accessed via Client, 
+        // passing context is tricky without a proper thread context.
+        // For this hackathon, we'll assume the Broker logic (in the service) can't easily know *who* is asking via pure NLP
+        // unless we include it in the prompt or use thread metadata.
+        // BUT: We can cheat! We have reference to `broker` here which is the DaemoBroker instance?
+        // NO, `broker` passed here is the instance created in `runSimulation`.
+        // The Daemo Service creates its OWN instance.
+        // So setting `broker.setRequestingAgent(agentId)` here affects the LOCAL instance, 
+        // but `getDaemoClient().processQuery` talks to the SERVICE instance.
+        
+        // FIX: We will prepend the Agent ID to the query so the LLM System Prompt can pick it up if needed,
+        // or just accept that "checkWallet" without args shows all wallets.
+        // Actually, let's just use the Daemo Client.
+        
+        const client = getDaemoClient();
         
         for (const query of response.brokerQueries) {
           try {
-            // Use Daemo Intelligent Agent to route query
-            const result = await daemoAgent.processQuery(query, agentId);
-            brokerResults[query] = result;
+            // Create a temporary thread for this interaction to maintain short-term context
+            const thread = await client.createThread("daemo_broker_service");
+            if (!thread.success) throw new Error(thread.errorMessage);
+            
+            // Context injection: We can prepend context to the query
+            const enrichedQuery = `[Requesting Agent: ${agentId}] ${query}`;
+            
+            const result = await client.processQuery(enrichedQuery, {
+              threadId: thread.threadId,
+              sessionId: "daemo_broker_service",
+            });
+            
+            if (result.success) {
+              brokerResults[query] = result.response;
+            } else {
+              brokerResults[query] = { error: "Broker failed to respond" };
+            }
+            
+            // Cleanup thread
+            await client.deleteThread(thread.threadId!);
+            
           } catch (error: any) {
+            console.error(`Broker query failed: ${error.message}`);
             brokerResults[query] = { error: error.message };
           }
         }
@@ -198,7 +252,6 @@ async function runNegotiationRound(
   
   return { round, agentResponses, allReady };
 }
-
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TRADE SESSION
@@ -439,7 +492,7 @@ export async function runSimulation(
   console.log(`  • Agents: ${AGENT_IDS.join(", ")}`);
   console.log(`\n`);
   
-  // Create broker with game state
+  // Create broker with game state (LOCAL instance for direct access if needed, but we used DaemoClient above)
   const gameState = callbacks.getGameState();
   const broker = new DaemoBroker(gameState);
   
@@ -509,4 +562,3 @@ export async function runSimulation(
 }
 
 export default runSimulation;
-
