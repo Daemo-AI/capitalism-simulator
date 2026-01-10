@@ -586,6 +586,15 @@
       color: var(--text-primary);
     }
     
+    .channel-tab.trades-channel {
+      color: var(--success);
+    }
+    
+    .channel-tab.trades-channel.active {
+      background: rgba(34, 197, 94, 0.1);
+      border-color: var(--success);
+    }
+    
     .messages-container {
       height: 380px;
       overflow-y: auto;
@@ -1170,13 +1179,13 @@
                 <h2>Channels</h2>
               </div>
               <div className="channel-tabs">
-                {['general', 'gold', 'oil', 'crypto'].map(ch => (
+                {['general', 'gold', 'oil', 'crypto', 'trades'].map(ch => (
                   <button
                     key={ch}
-                    className={`channel-tab ${activeChannel === ch ? 'active' : ''}`}
+                    className={`channel-tab ${activeChannel === ch ? 'active' : ''} ${ch === 'trades' ? 'trades-channel' : ''}`}
                     onClick={() => setActiveChannel(ch)}
                   >
-                    #{ch}
+                    {ch === 'trades' ? '📈 #trades' : `#${ch}`}
                   </button>
                 ))}
               </div>

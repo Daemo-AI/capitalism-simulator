@@ -89,14 +89,13 @@ function getAgentProvider(agentId: string): { provider: LLMProvider; model: stri
 let daemoClient: DaemoClient | null = null;
 function getDaemoClient(): DaemoClient {
   if (!daemoClient) {
-    // Strip protocol from URL if present (gRPC expects host:port, not https://...)
-    let agentUrl = process.env.DAEMO_GATEWAY_URL || "localhost:50052";
-    agentUrl = agentUrl.replace(/^https?:\/\//, "");
-    
+    const agentUrl = process.env.DAEMO_GATEWAY_URL || "https://engine.daemo.ai:50052";
     const apiKey = process.env.DAEMO_AGENT_API_KEY;
+    
     if (!apiKey) {
       console.warn("⚠️ DAEMO_AGENT_API_KEY missing. Broker queries might fail.");
     }
+    
     console.log(`[DaemoClient] Connecting to: ${agentUrl}`);
     daemoClient = new DaemoClient({
       daemoAgentUrl: agentUrl,
@@ -162,38 +161,22 @@ async function runNegotiationRound(
       }
       
       // Process broker queries using DAEMO ENGINE
-      // NOTE: Broker queries are temporarily disabled due to DNS parsing issues
-      const ENABLE_BROKER_QUERIES = false;
+      const ENABLE_BROKER_QUERIES = true;
       let brokerResults: Record<string, unknown> = {};
       if (ENABLE_BROKER_QUERIES && response.brokerQueries && response.brokerQueries.length > 0) {
-        // Set the requesting agent context on the broker instance 
-        // (Note: Daemo Client calls the broker via gRPC/HTTP, so we might need to pass context differently
-        // but for now, we rely on the injected state manager in the broker service)
-        
-        // However, we want to set the "requesting agent" ID so checkWallet works.
-        // Since Daemo is running in-process via HostedConnection but accessed via Client, 
-        // passing context is tricky without a proper thread context.
-        // For this hackathon, we'll assume the Broker logic (in the service) can't easily know *who* is asking via pure NLP
-        // unless we include it in the prompt or use thread metadata.
-        // BUT: We can cheat! We have reference to `broker` here which is the DaemoBroker instance?
-        // NO, `broker` passed here is the instance created in `runSimulation`.
-        // The Daemo Service creates its OWN instance.
-        // So setting `broker.setRequestingAgent(agentId)` here affects the LOCAL instance, 
-        // but `getDaemoClient().processQuery` talks to the SERVICE instance.
-        
-        // FIX: We will prepend the Agent ID to the query so the LLM System Prompt can pick it up if needed,
-        // or just accept that "checkWallet" without args shows all wallets.
-        // Actually, let's just use the Daemo Client.
+        console.log(`    🤖 ${agentId} querying broker: ${response.brokerQueries.length} queries`);
         
         const client = getDaemoClient();
         
         for (const query of response.brokerQueries) {
           try {
-            // Create a temporary thread for this interaction to maintain short-term context
-            const thread = await client.createThread("trading_broker_agent");
-            if (!thread.success) throw new Error(thread.errorMessage);
+            console.log(`      → "${query.substring(0, 50)}..."`);
             
-            // Context injection: We can prepend context to the query
+            // Create a temporary thread for this interaction
+            const thread = await client.createThread("trading_broker_agent");
+            if (!thread.success) throw new Error(thread.errorMessage || "Thread creation failed");
+            
+            // Context injection: prepend agent ID so broker knows who's asking
             const enrichedQuery = `[Requesting Agent: ${agentId}] ${query}`;
             
             const result = await client.processQuery(enrichedQuery, {
@@ -203,18 +186,22 @@ async function runNegotiationRound(
             
             if (result.success) {
               brokerResults[query] = result.response;
+              console.log(`      ✅ Got response for: "${query.substring(0, 30)}..."`);
             } else {
-              brokerResults[query] = { error: "Broker failed to respond" };
+              brokerResults[query] = { error: result.errorMessage || "Broker failed to respond" };
+              console.log(`      ❌ Broker error: ${result.errorMessage}`);
             }
             
             // Cleanup thread
             await client.deleteThread(thread.threadId!);
             
           } catch (error: any) {
-            console.error(`Broker query failed: ${error.message}`);
+            console.error(`      ❌ Broker query failed: ${error.message}`);
             brokerResults[query] = { error: error.message };
           }
         }
+      } else if (response.brokerQueries && response.brokerQueries.length > 0) {
+        console.log(`    ⚠️ ${agentId} wanted to query broker but queries are disabled`);
       }
       
       // Post messages

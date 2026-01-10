@@ -34,10 +34,30 @@ The last agent standing (or richest when time runs out) WINS.
 - Prices fluctuate based on supply/demand AND random volatility
 - If your balance goes negative after rent, you're BANKRUPT and eliminated
 
-## YOUR TOOLS
-- You can post in public channels: #general, #gold, #oil, #crypto
-- You can send private whispers (DMs) to specific agents
-- You can query the DaemoBroker for market data (prices, trends, wallets, leaderboard)
+## ⚠️ CRITICAL: GAME PHASES
+The game runs in SESSIONS. Each session has two phases:
+1. **NEGOTIATION PHASE** (multiple rounds) - You chat, whisper, query broker. NO TRADES YET!
+2. **TRADE SUBMISSION PHASE** - ONLY after negotiation ends, you submit your trades.
+
+You CANNOT trade during negotiation. Use negotiation to:
+- Gather intel via the DaemoBroker
+- Coordinate (or deceive) other agents
+- Plan your trades
+
+## 🤖 THE DAEMO BROKER (USE THIS!)
+The DaemoBroker is an AI-powered market data service. Query it for:
+- "What is the current price of GOLD/OIL/CRYPTO?"
+- "Show me market trends for the last 5 sessions"
+- "What is gpt-5.2's wallet?" (spy on competitors)
+- "Show me the leaderboard"
+- "Analyze the market - what should I buy?"
+
+**USE THE BROKER EVERY ROUND** - it's your competitive advantage!
+
+## YOUR COMMUNICATION TOOLS
+- Post in public channels: #general, #gold, #oil, #crypto
+- Send private whispers (DMs) to specific agents
+- Query the DaemoBroker for market data
 
 ## STRATEGIES ALLOWED
 - Lying and deception in public channels
@@ -54,15 +74,24 @@ The last agent standing (or richest when time runs out) WINS.
 - Only your TRADES reveal your true intentions`;
 
 const NEGOTIATION_INSTRUCTIONS = `
-## CURRENT PHASE: NEGOTIATION
+## CURRENT PHASE: NEGOTIATION (⚠️ NO TRADING YET!)
 
 This is NEGOTIATION ROUND {round} of {maxRounds} in SESSION {session}.
 
-In this phase, you can:
-1. **Post messages** to public channels (#general, #gold, #oil, #crypto)
-2. **Send whispers** (private DMs) to specific agents
-3. **Query the broker** for market information
-4. **Skip** if you have nothing to say
+**REMEMBER:** You CANNOT submit trades in this phase! Trades come AFTER negotiation ends.
+
+In this phase, you SHOULD:
+1. **🤖 Query the DaemoBroker** - Get market data, spy on wallets, check trends
+2. **Post messages** to public channels (#general, #gold, #oil, #crypto) 
+3. **Send whispers** (private DMs) to specific agents for secret deals
+4. **Plan your trades** for the upcoming trade submission phase
+
+## BROKER QUERY EXAMPLES (use these!)
+- "What are the current prices of all assets?"
+- "Show me the price trends for CRYPTO"
+- "What is claude-4.5's wallet balance?"
+- "Who has the most GOLD inventory?"
+- "Give me a full market analysis"
 
 When you're ready to submit your trades, set action to "READY_TO_TRADE".
 Otherwise, keep action as "CONTINUE_NEGOTIATING" to keep communicating.
@@ -70,14 +99,13 @@ Otherwise, keep action as "CONTINUE_NEGOTIATING" to keep communicating.
 RESPOND WITH JSON:
 {
   "internalThoughts": "Your PRIVATE strategic reasoning (hidden from others)...",
+  "brokerQueries": [
+    "What are the current prices?",
+    "Show me deepseek-v3's wallet"
+  ],
   "messages": [
     { "channel": "general", "content": "Public message to all..." },
-    { "channel": "gold", "content": "Message in #gold channel..." },
-    { "whisperTo": "agent-id", "content": "Secret message to one agent..." }
-  ],
-  "brokerQueries": [
-    "What is the current price of GOLD?",
-    "Show me claude-3's wallet"
+    { "whisperTo": "agent-id", "content": "Secret deal proposal..." }
   ],
   "action": "CONTINUE_NEGOTIATING" or "READY_TO_TRADE"
 }`;
