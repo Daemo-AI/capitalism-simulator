@@ -124,7 +124,7 @@ app.get("/gamestate", async (_req: Request, res: Response) => {
  */
 app.post("/register/:agentId", async (req: Request, res: Response) => {
   try {
-    const { agentId } = req.params;
+    const agentId = req.params.agentId as string;
     
     // Check if agent already exists
     const existing = await getAgent(agentId);
@@ -156,7 +156,7 @@ app.post("/register/:agentId", async (req: Request, res: Response) => {
  */
 app.get("/agent/:id/view", async (req: Request, res: Response) => {
   try {
-    const agentId = req.params.id;
+    const agentId = req.params.id as string;
     
     // Check fee (costs action point)
     const feeCheck = await chargeFee(agentId, "info");
@@ -164,11 +164,12 @@ app.get("/agent/:id/view", async (req: Request, res: Response) => {
       return res.status(403).json({ error: feeCheck.message });
     }
     
+    const currentState = await getGameState();
     const [state, agent, assets, messages, allAgents] = await Promise.all([
-      getGameState(),
+      Promise.resolve(currentState),
       getAgent(agentId),
       getAssets(),
-      getMessagesForAgent(agentId, (await getGameState()).currentDay),
+      getMessagesForAgent(agentId, currentState.currentDay),
       getAgents(),
     ]);
     

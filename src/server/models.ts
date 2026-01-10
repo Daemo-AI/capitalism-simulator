@@ -13,6 +13,9 @@ import {
   TradeResult,
 } from "../shared/types";
 
+// Use 'any' for MongoDB filter to avoid strict typing issues with string _ids
+// This is a hackathon - we prioritize speed over type perfection
+
 // ============================================================================
 // GAME STATE OPERATIONS
 // ============================================================================
@@ -27,7 +30,7 @@ const DEFAULT_CONFIG: GameConfig = {
 
 export async function getGameState(): Promise<GameState> {
   const db = getDb();
-  let state = await db.collection<GameState>("gamestate").findOne({ _id: "global" });
+  let state = await db.collection<GameState>("gamestate").findOne({ _id: "global" } as any);
   
   if (!state) {
     // Initialize game state
@@ -37,7 +40,7 @@ export async function getGameState(): Promise<GameState> {
       status: "waiting",
       config: DEFAULT_CONFIG,
     };
-    await db.collection("gamestate").insertOne(state);
+    await db.collection("gamestate").insertOne(state as any);
   }
   
   return state;
@@ -46,7 +49,7 @@ export async function getGameState(): Promise<GameState> {
 export async function updateGameState(updates: Partial<GameState>): Promise<void> {
   const db = getDb();
   await db.collection("gamestate").updateOne(
-    { _id: "global" },
+    { _id: "global" } as any,
     { $set: updates }
   );
 }
@@ -67,7 +70,7 @@ export async function getAssets(): Promise<Asset[]> {
   
   if (assets.length === 0) {
     // Initialize assets
-    await db.collection("assets").insertMany(INITIAL_ASSETS);
+    await db.collection("assets").insertMany(INITIAL_ASSETS as any);
     return INITIAL_ASSETS;
   }
   
@@ -76,13 +79,13 @@ export async function getAssets(): Promise<Asset[]> {
 
 export async function getAsset(assetId: string): Promise<Asset | null> {
   const db = getDb();
-  return db.collection<Asset>("assets").findOne({ _id: assetId });
+  return db.collection<Asset>("assets").findOne({ _id: assetId } as any);
 }
 
 export async function updateAssetPrice(assetId: string, newPrice: number, day: number): Promise<void> {
   const db = getDb();
   await db.collection("assets").updateOne(
-    { _id: assetId },
+    { _id: assetId } as any,
     {
       $set: { price: newPrice },
       $push: {
@@ -106,7 +109,7 @@ export async function getAgents(): Promise<Agent[]> {
 
 export async function getAgent(agentId: string): Promise<Agent | null> {
   const db = getDb();
-  return db.collection<Agent>("agents").findOne({ _id: agentId });
+  return db.collection<Agent>("agents").findOne({ _id: agentId } as any);
 }
 
 export async function createAgent(agentId: string): Promise<Agent> {
@@ -123,19 +126,19 @@ export async function createAgent(agentId: string): Promise<Agent> {
     createdAt: new Date(),
   };
   
-  await db.collection("agents").insertOne(agent);
+  await db.collection("agents").insertOne(agent as any);
   return agent;
 }
 
 export async function updateAgent(agentId: string, updates: Partial<Agent>): Promise<void> {
   const db = getDb();
-  await db.collection("agents").updateOne({ _id: agentId }, { $set: updates });
+  await db.collection("agents").updateOne({ _id: agentId } as any, { $set: updates });
 }
 
 export async function deductActionPoints(agentId: string, cost: number): Promise<boolean> {
   const db = getDb();
   const result = await db.collection("agents").updateOne(
-    { _id: agentId, actionsRemaining: { $gte: cost } },
+    { _id: agentId, actionsRemaining: { $gte: cost } } as any,
     { $inc: { actionsRemaining: -cost } }
   );
   return result.modifiedCount > 0;
@@ -177,7 +180,7 @@ export async function createMessage(message: Omit<Message, "timestamp">): Promis
   await db.collection("messages").insertOne({
     ...message,
     timestamp: new Date(),
-  });
+  } as any);
 }
 
 // ============================================================================
@@ -215,7 +218,7 @@ export async function executeTrade(
     // Execute buy
     const currentHolding = agent.inventory[assetId] || 0;
     await db.collection("agents").updateOne(
-      { _id: agentId },
+      { _id: agentId } as any,
       {
         $inc: { balance: -totalCost, totalTrades: 1 },
         $set: { [`inventory.${assetId}`]: currentHolding + quantity },
@@ -249,7 +252,7 @@ export async function executeTrade(
     
     // Execute sell
     await db.collection("agents").updateOne(
-      { _id: agentId },
+      { _id: agentId } as any,
       {
         $inc: { balance: totalRevenue, totalTrades: 1 },
         $set: { [`inventory.${assetId}`]: currentHolding - quantity },
