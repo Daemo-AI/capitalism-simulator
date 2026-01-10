@@ -89,11 +89,15 @@ function getAgentProvider(agentId: string): { provider: LLMProvider; model: stri
 let daemoClient: DaemoClient | null = null;
 function getDaemoClient(): DaemoClient {
   if (!daemoClient) {
-    const agentUrl = process.env.DAEMO_GATEWAY_URL || "localhost:50052";
+    // Strip protocol from URL if present (gRPC expects host:port, not https://...)
+    let agentUrl = process.env.DAEMO_GATEWAY_URL || "localhost:50052";
+    agentUrl = agentUrl.replace(/^https?:\/\//, "");
+    
     const apiKey = process.env.DAEMO_AGENT_API_KEY;
     if (!apiKey) {
       console.warn("⚠️ DAEMO_AGENT_API_KEY missing. Broker queries might fail.");
     }
+    console.log(`[DaemoClient] Connecting to: ${agentUrl}`);
     daemoClient = new DaemoClient({
       daemoAgentUrl: agentUrl,
       agentApiKey: apiKey,
@@ -117,17 +121,22 @@ async function runNegotiationRound(
   console.log(`\n  📣 Negotiation Round ${round}/${SIMULATION_CONFIG.NEGOTIATION_ROUNDS_PER_SESSION}`);
   
   const gameState = callbacks.getGameState();
-  const aliveAgents = gameState
-    .getAllAgents()
+  const allAgents = gameState.getAllAgents();
+  const aliveAgents = allAgents
     .filter((a) => a.status === "alive")
     .map((a) => a.id);
+  
+  console.log(`  [DEBUG] Total agents: ${allAgents.length}, Alive: ${aliveAgents.length}, Ready: ${readyAgents.size}`);
   
   // Filter out agents that are already ready to trade
   const activeAgents = aliveAgents.filter((id) => !readyAgents.has(id));
   
   if (activeAgents.length === 0) {
+    console.log(`  [DEBUG] No active agents to query (all ready or none alive)`);
     return { round, agentResponses: [], allReady: true };
   }
+  
+  console.log(`  [DEBUG] Querying ${activeAgents.length} agents: ${activeAgents.join(", ")}`)
   
   // Query all agents in PARALLEL
   const agentPromises = activeAgents.map(async (agentId) => {
@@ -153,8 +162,10 @@ async function runNegotiationRound(
       }
       
       // Process broker queries using DAEMO ENGINE
+      // NOTE: Broker queries are temporarily disabled due to DNS parsing issues
+      const ENABLE_BROKER_QUERIES = false;
       let brokerResults: Record<string, unknown> = {};
-      if (response.brokerQueries && response.brokerQueries.length > 0) {
+      if (ENABLE_BROKER_QUERIES && response.brokerQueries && response.brokerQueries.length > 0) {
         // Set the requesting agent context on the broker instance 
         // (Note: Daemo Client calls the broker via gRPC/HTTP, so we might need to pass context differently
         // but for now, we rely on the injected state manager in the broker service)
@@ -179,7 +190,7 @@ async function runNegotiationRound(
         for (const query of response.brokerQueries) {
           try {
             // Create a temporary thread for this interaction to maintain short-term context
-            const thread = await client.createThread("daemo_broker_service");
+            const thread = await client.createThread("trading_broker_agent");
             if (!thread.success) throw new Error(thread.errorMessage);
             
             // Context injection: We can prepend context to the query
@@ -187,7 +198,7 @@ async function runNegotiationRound(
             
             const result = await client.processQuery(enrichedQuery, {
               threadId: thread.threadId,
-              sessionId: "daemo_broker_service",
+              sessionId: "trading_broker_agent",
             });
             
             if (result.success) {

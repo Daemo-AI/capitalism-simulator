@@ -57,7 +57,8 @@ async function callOpenAI(
   messages: LLMMessage[],
   model: string = "gpt-4o"
 ): Promise<LLMResponse> {
-  const apiKey = SIMULATION_CONFIG.LLM_KEYS.OPENAI;
+  // Read directly from process.env to avoid import-time evaluation issues
+  const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new Error("OPENAI_API_KEY not configured");
 
   const response = await axios.post(
@@ -95,7 +96,8 @@ async function callAnthropic(
   messages: LLMMessage[],
   model: string = "claude-3-5-sonnet-20241022"
 ): Promise<LLMResponse> {
-  const apiKey = SIMULATION_CONFIG.LLM_KEYS.ANTHROPIC;
+  // Read directly from process.env to avoid import-time evaluation issues
+  const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) throw new Error("ANTHROPIC_API_KEY not configured");
 
   // Extract system message for Anthropic's format
@@ -145,7 +147,8 @@ async function callGoogle(
   messages: LLMMessage[],
   model: string = "gemini-1.5-pro-latest"
 ): Promise<LLMResponse> {
-  const apiKey = SIMULATION_CONFIG.LLM_KEYS.GOOGLE;
+  // Read directly from process.env to avoid import-time evaluation issues
+  const apiKey = process.env.GOOGLE_API_KEY;
   if (!apiKey) throw new Error("GOOGLE_API_KEY not configured");
 
   // Convert to Gemini format
@@ -198,7 +201,8 @@ async function callFireworks(
   messages: LLMMessage[],
   model: string = "accounts/fireworks/models/deepseek-v3p2"
 ): Promise<LLMResponse> {
-  const apiKey = SIMULATION_CONFIG.LLM_KEYS.FIREWORKS;
+  // Read directly from process.env to avoid import-time evaluation issues
+  const apiKey = process.env.FIREWORKS_API_KEY;
   if (!apiKey) throw new Error("FIREWORKS_API_KEY not configured");
 
   // Fireworks uses OpenAI-compatible API

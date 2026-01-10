@@ -464,35 +464,51 @@ export async function resetGame(): Promise<void> {
 // GAME STATE MANAGER IMPLEMENTATION (for DaemoBroker)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export function createGameStateManager(): GameStateManager {
-  let cachedState: GameState | null = null;
-  let cachedAssets: Map<string, Asset> = new Map();
-  let cachedAgents: Agent[] = [];
+/**
+ * GameStateManager with mutable cache that can be refreshed.
+ * Uses a shared cache object so refreshGameStateCache can update it.
+ */
+interface GameStateCache {
+  state: GameState | null;
+  assets: Map<string, Asset>;
+  agents: Agent[];
+}
+
+export function createGameStateManager(): GameStateManager & { _cache: GameStateCache } {
+  // Shared mutable cache object that can be updated externally
+  const cache: GameStateCache = {
+    state: null,
+    assets: new Map(),
+    agents: [],
+  };
   
   return {
-    getCurrentDay: () => cachedState?.currentDay || 1,
-    getCurrentSession: () => cachedState?.currentSession || 1,
+    // Expose cache for refreshGameStateCache to update
+    _cache: cache,
+    
+    getCurrentDay: () => cache.state?.currentDay || 1,
+    getCurrentSession: () => cache.state?.currentSession || 1,
     
     getAssetPrice: (assetId: string) => {
-      return cachedAssets.get(assetId)?.price || 
+      return cache.assets.get(assetId)?.price || 
         SIMULATION_CONFIG.ASSETS[assetId as keyof typeof SIMULATION_CONFIG.ASSETS]?.startPrice || 
         100;
     },
     
     getAssetPriceHistory: (assetId: string, limit: number) => {
-      const asset = cachedAssets.get(assetId);
+      const asset = cache.assets.get(assetId);
       if (!asset) return [];
       return asset.priceHistory.slice(-limit).reverse();
     },
     
     getAssetSupply: (assetId: string) => {
-      return cachedAssets.get(assetId)?.supply ||
+      return cache.assets.get(assetId)?.supply ||
         SIMULATION_CONFIG.ASSETS[assetId as keyof typeof SIMULATION_CONFIG.ASSETS]?.supply ||
         1000;
     },
     
     getAgentWallet: (agentId: string) => {
-      const agent = cachedAgents.find((a) => a._id === agentId);
+      const agent = cache.agents.find((a) => a._id === agentId);
       if (!agent) return null;
       return {
         cash: agent.balance,
@@ -502,7 +518,7 @@ export function createGameStateManager(): GameStateManager {
     },
     
     getAllAgents: () => {
-      return cachedAgents.map((a) => ({
+      return cache.agents.map((a) => ({
         id: a._id,
         cash: a.balance,
         inventory: a.inventory,
@@ -523,7 +539,7 @@ export function createGameStateManager(): GameStateManager {
   };
 }
 
-// Cache refresh function
+// Cache refresh function - now properly updates the shared cache object
 export async function refreshGameStateCache(
   manager: ReturnType<typeof createGameStateManager>
 ): Promise<void> {
@@ -533,10 +549,12 @@ export async function refreshGameStateCache(
     getAgents(),
   ]);
   
-  // Update internal cache (hacky but works for hackathon)
-  (manager as any).cachedState = state;
-  (manager as any).cachedAssets = new Map(assets.map((a) => [a._id, a]));
-  (manager as any).cachedAgents = agents;
+  // Update the shared cache object (this now works!)
+  manager._cache.state = state;
+  manager._cache.assets = new Map(assets.map((a) => [a._id, a]));
+  manager._cache.agents = agents;
+  
+  console.log(`[GameStateManager] Cache refreshed: ${agents.length} agents, ${assets.length} assets`);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════

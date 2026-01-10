@@ -11,11 +11,8 @@ let hostedConnection: DaemoHostedConnection | null = null;
 let daemoClient: DaemoClient | null = null;
 let sessionData: SessionData | null = null;
 
-// Configuration constants
+// Configuration constants (read at runtime, not import-time)
 const SERVICE_NAME = "trading_broker_agent";
-const DAEMO_GATEWAY =
-  process.env.DAEMO_GATEWAY_URL || "https://backend.daemo.ai:443";
-const AGENT_API_KEY = process.env.DAEMO_AGENT_API_KEY;
 
 /**
  * Initialize the Daemo Service
@@ -26,6 +23,10 @@ const AGENT_API_KEY = process.env.DAEMO_AGENT_API_KEY;
 export async function initializeDaemoService(
   gameState: GameStateManager,
 ): Promise<void> {
+  // Read env vars at runtime (after dotenv has loaded them)
+  const DAEMO_GATEWAY = process.env.DAEMO_GATEWAY_URL || "https://backend.daemo.ai:443";
+  const AGENT_API_KEY = process.env.DAEMO_AGENT_API_KEY;
+  
   if (!AGENT_API_KEY) {
     console.warn(
       "⚠️ DAEMO_AGENT_API_KEY is missing. Daemo features will not work.",

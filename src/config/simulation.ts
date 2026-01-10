@@ -126,26 +126,26 @@ export const SIMULATION_CONFIG = {
       emoji: "🤖",
     },
     {
-      id: "claude-3",
-      displayName: "Claude 3.5",
+      id: "claude-4",
+      displayName: "Claude Sonnet 4",
       provider: "anthropic",
-      model: "claude-3-5-sonnet-20241022",
+      model: "claude-sonnet-4-20250514",
       color: "#d97757",       // Anthropic orange
       emoji: "🧠",
     },
     {
-      id: "gemini-pro",
-      displayName: "Gemini Pro",
+      id: "gemini-2",
+      displayName: "Gemini 2.0 Flash",
       provider: "google",
-      model: "gemini-1.5-pro-latest",
+      model: "gemini-2.0-flash",
       color: "#4285f4",       // Google blue
       emoji: "💎",
     },
     {
-      id: "fireworks-cn",
-      displayName: "Fireworks CN",
+      id: "deepseek-v3",
+      displayName: "DeepSeek V3",
       provider: "fireworks",
-      model: "accounts/fireworks/models/deepseek-v3p2",  // Can also use: kimi-k2-thinking, glm-4p7
+      model: "accounts/fireworks/models/deepseek-v3p2",
       color: "#f97316",       // Orange (Fireworks brand)
       emoji: "🔥",
     },
