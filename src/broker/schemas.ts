@@ -47,8 +47,8 @@ export const CheckPriceOutput = z.object({
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const CheckTrendsInput = z.object({
-  asset: z.enum(["GOLD", "OIL", "CRYPTO"]).describe(
-    "Which asset to analyze"
+  asset: z.enum(["GOLD", "OIL", "CRYPTO"]).default("GOLD").describe(
+    "Which asset to analyze (default: GOLD)"
   ),
   periods: z.number().default(10).describe(
     "Number of past sessions to analyze (default 10)"
@@ -163,7 +163,7 @@ export const GetTradeHistoryOutput = z.object({
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const GetMarketAnalysisInput = z.object({
-  asset: z.enum(["GOLD", "OIL", "CRYPTO"]).describe("Asset to analyze"),
+  asset: z.enum(["GOLD", "OIL", "CRYPTO"]).default("GOLD").describe("Asset to analyze (default: GOLD)"),
 });
 
 export const MarketAnalysis = z.object({

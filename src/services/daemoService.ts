@@ -11,6 +11,10 @@ let hostedConnection: DaemoHostedConnection | null = null;
 let daemoClient: DaemoClient | null = null;
 let sessionData: SessionData | null = null;
 
+// Rate limiting - global throttle for all broker queries
+let lastQueryTime = 0;
+const MIN_QUERY_INTERVAL_MS = 2000; // Minimum 2 seconds between ANY broker queries
+
 // Configuration constants (read at runtime, not import-time)
 const SERVICE_NAME = "trading_broker_agent";
 
@@ -99,6 +103,15 @@ export async function queryBroker(
   }
 
   try {
+    // Global rate limiting - wait if we're querying too fast
+    const now = Date.now();
+    const timeSinceLastQuery = now - lastQueryTime;
+    if (timeSinceLastQuery < MIN_QUERY_INTERVAL_MS) {
+      const waitTime = MIN_QUERY_INTERVAL_MS - timeSinceLastQuery;
+      await new Promise(resolve => setTimeout(resolve, waitTime));
+    }
+    lastQueryTime = Date.now();
+    
     // Process the query using Daemo's intelligent routing
     // Note: We don't pass threadId - each query is stateless. This is fine for broker queries
     // since we just need market data, not conversation history.

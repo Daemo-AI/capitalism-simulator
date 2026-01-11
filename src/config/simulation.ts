@@ -44,10 +44,10 @@ export const SIMULATION_CONFIG = {
   TOTAL_DAYS: 10,
   
   /** Number of trade sessions per day (N) - opportunities to submit trades */
-  TRADE_SESSIONS_PER_DAY: 10,
+  TRADE_SESSIONS_PER_DAY: 5,
   
   /** Maximum negotiation rounds per session (M) - chances to communicate */
-  NEGOTIATION_ROUNDS_PER_SESSION: 10,
+  NEGOTIATION_ROUNDS_PER_SESSION: 3,
   
   // ═══════════════════════════════════════════════════════════════════════════
   // TIMING (milliseconds)

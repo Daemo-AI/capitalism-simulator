@@ -144,12 +144,19 @@ async function runNegotiationRound(
       
       // Process broker queries using the daemoService's queryBroker function
       const ENABLE_BROKER_QUERIES = true;
+      const BROKER_QUERY_DELAY_MS = 1500; // Delay between queries to avoid rate limiting
       let brokerResults: Record<string, unknown> = {};
       if (ENABLE_BROKER_QUERIES && response.brokerQueries && response.brokerQueries.length > 0) {
         console.log(`    🤖 ${agentId} querying broker: ${response.brokerQueries.length} queries`);
         
-        for (const query of response.brokerQueries) {
+        for (let i = 0; i < response.brokerQueries.length; i++) {
+          const query = response.brokerQueries[i];
           try {
+            // Add delay between queries to avoid rate limiting (except for first query)
+            if (i > 0) {
+              await sleep(BROKER_QUERY_DELAY_MS);
+            }
+            
             console.log(`      → "${query.substring(0, 50)}..."`);
             
             // Use the properly configured queryBroker from daemoService
