@@ -100,9 +100,10 @@ export async function queryBroker(
 
   try {
     // Process the query using Daemo's intelligent routing
+    // Note: We don't pass threadId - each query is stateless. This is fine for broker queries
+    // since we just need market data, not conversation history.
     const result = await daemoClient.processQuery(query, {
       sessionId: SERVICE_NAME,
-      threadId: `thread_${agentId}`, // Keep context per agent
       // We pass the agentId in the context so the Broker knows who is asking (for 'checkWallet' etc)
       contextJson: JSON.stringify({ requestingAgentId: agentId }),
     });

@@ -13,6 +13,7 @@
 
 import { configDotenv } from "dotenv";
 import { connectToDatabase } from "../server/db";
+import { initializeDaemoService } from "../services/daemoService";
 import {
   getGameState,
   updateGameState,
@@ -72,6 +73,10 @@ async function main() {
     // Create game state manager for broker
     const gameStateManager = createGameStateManager();
     await refreshGameStateCache(gameStateManager);
+
+    // Initialize Daemo Service (so queryBroker works!)
+    console.log("🔌 Initializing Daemo Service...");
+    await initializeDaemoService(gameStateManager);
 
     // Set game status to running
     await updateGameState({
