@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Robber Baron AI — Trading Arena</title>
+  <title>💀 THE HUNGER GAMES OF CAPITALISM</title>
   
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@700;900&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
   
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -20,58 +20,29 @@
   
   <style>
     :root {
-      --bg-base: #09090b;
-      --bg-surface: #111113;
-      --bg-elevated: #18181b;
-      --bg-hover: #1f1f23;
-      --bg-active: #27272a;
+      --bg-primary: #0a0a0f;
+      --bg-secondary: #12121a;
+      --bg-tertiary: #1a1a25;
+      --bg-panel: #0f0f18;
+      --accent-gold: #ffd700;
+      --accent-orange: #ff6b35;
+      --accent-red: #ff3366;
+      --accent-green: #00ff88;
+      --accent-blue: #00d4ff;
+      --accent-purple: #a855f7;
+      --accent-pink: #ec4899;
+      --text-primary: #ffffff;
+      --text-secondary: #8888aa;
+      --text-muted: #555566;
+      --border: #2a2a3a;
+      --whisper-red: #ff1744;
+      --grid-line: rgba(255, 255, 255, 0.05);
       
-      --border-subtle: #27272a;
-      --border-default: #3f3f46;
-      --border-strong: #52525b;
-      
-      --text-primary: #fafafa;
-      --text-secondary: #a1a1aa;
-      --text-muted: #71717a;
-      --text-faint: #52525b;
-      
-      /* Semantic Colors */
-      --success: #22c55e;
-      --success-muted: #166534;
-      --danger: #ef4444;
-      --danger-muted: #991b1b;
-      --warning: #f59e0b;
-      --info: #3b82f6;
-      
-      /* Asset Colors - refined */
-      --gold: #eab308;
-      --gold-glow: rgba(234, 179, 8, 0.15);
-      --oil: #f97316;
-      --oil-glow: rgba(249, 115, 22, 0.15);
-      --crypto: #8b5cf6;
-      --crypto-glow: rgba(139, 92, 246, 0.15);
-      
-      /* Agent Colors - muted, professional */
-      --agent-gpt: #10b981;
-      --agent-claude: #f59e0b;
-      --agent-gemini: #3b82f6;
+      /* Agent Colors */
+      --agent-gpt: #10a37f;
+      --agent-claude: #d97757;
+      --agent-gemini: #4285f4;
       --agent-fireworks: #f97316;
-      
-      /* Effects */
-      --shadow-sm: 0 1px 2px rgba(0,0,0,0.4);
-      --shadow-md: 0 4px 12px rgba(0,0,0,0.5);
-      --shadow-lg: 0 8px 24px rgba(0,0,0,0.6);
-      --shadow-glow-success: 0 0 20px rgba(34, 197, 94, 0.2);
-      --shadow-glow-danger: 0 0 20px rgba(239, 68, 68, 0.2);
-      
-      --radius-sm: 6px;
-      --radius-md: 10px;
-      --radius-lg: 14px;
-      --radius-xl: 20px;
-      
-      --transition-fast: 150ms ease;
-      --transition-base: 200ms ease;
-      --transition-slow: 300ms ease;
     }
     
     * {
@@ -80,29 +51,48 @@
       box-sizing: border-box;
     }
     
-    html {
-      font-size: 15px;
-    }
-    
     body {
-      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      background: var(--bg-base);
+      font-family: 'JetBrains Mono', monospace;
+      background: var(--bg-primary);
       color: var(--text-primary);
       min-height: 100vh;
-      line-height: 1.5;
-      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
     }
     
-    /* Subtle gradient background */
+    /* Background grid */
     body::before {
       content: '';
       position: fixed;
-      inset: 0;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
       background: 
-        radial-gradient(ellipse 80% 50% at 50% -20%, rgba(139, 92, 246, 0.08), transparent),
-        radial-gradient(ellipse 60% 40% at 100% 100%, rgba(234, 179, 8, 0.05), transparent);
+        linear-gradient(90deg, var(--grid-line) 1px, transparent 1px),
+        linear-gradient(var(--grid-line) 1px, transparent 1px);
+      background-size: 50px 50px;
       pointer-events: none;
       z-index: 0;
+    }
+    
+    /* Scanline effect */
+    body::after {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(0, 0, 0, 0.1) 0px,
+        rgba(0, 0, 0, 0.1) 1px,
+        transparent 1px,
+        transparent 2px
+      );
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.3;
     }
     
     #root {
@@ -110,64 +100,20 @@
       z-index: 1;
     }
     
-    /* App Container */
     .app {
-      padding: 24px;
-      max-width: 1800px;
+      padding: 20px;
+      max-width: 1920px;
       margin: 0 auto;
-    }
-    
-    /* Connection Badge */
-    .connection-badge {
-      position: fixed;
-      top: 20px;
-      right: 20px;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 8px 14px;
-      background: var(--bg-elevated);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      font-size: 0.8rem;
-      font-weight: 500;
-      color: var(--text-secondary);
-      z-index: 1000;
-      backdrop-filter: blur(8px);
-      transition: var(--transition-base);
-    }
-    
-    .connection-badge.connected {
-      border-color: var(--success-muted);
-    }
-    
-    .connection-badge.disconnected {
-      border-color: var(--danger-muted);
-    }
-    
-    .connection-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--text-muted);
-    }
-    
-    .connection-badge.connected .connection-dot {
-      background: var(--success);
-      box-shadow: 0 0 8px var(--success);
-    }
-    
-    .connection-badge.disconnected .connection-dot {
-      background: var(--danger);
     }
     
     /* Header */
     .header {
-      margin-bottom: 24px;
-      padding: 32px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-xl);
+      text-align: center;
+      margin-bottom: 20px;
+      padding: 25px;
+      background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
       position: relative;
       overflow: hidden;
     }
@@ -178,90 +124,77 @@
       top: 0;
       left: 0;
       right: 0;
-      height: 1px;
-      background: linear-gradient(90deg, transparent, var(--gold), var(--crypto), transparent);
-      opacity: 0.5;
-    }
-    
-    .header-content {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      flex-wrap: wrap;
-      gap: 24px;
-    }
-    
-    .header-title {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
+      height: 3px;
+      background: linear-gradient(90deg, var(--accent-gold), var(--accent-orange), var(--accent-red));
     }
     
     .header h1 {
-      font-size: 1.75rem;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: var(--text-primary);
-    }
-    
-    .header h1 span {
-      background: linear-gradient(135deg, var(--gold) 0%, var(--crypto) 100%);
+      font-family: 'Orbitron', sans-serif;
+      font-size: 2rem;
+      font-weight: 900;
+      background: linear-gradient(135deg, var(--accent-gold) 0%, var(--accent-orange) 50%, var(--accent-red) 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
+      letter-spacing: 2px;
+      margin-bottom: 8px;
     }
     
     .header .subtitle {
-      color: var(--text-muted);
-      font-size: 0.9rem;
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+      letter-spacing: 2px;
+      text-transform: uppercase;
     }
     
-    /* Status Pills */
-    .status-pills {
+    /* Status Bar */
+    .status-bar {
       display: flex;
-      gap: 8px;
+      justify-content: center;
+      gap: 30px;
+      margin-top: 15px;
       flex-wrap: wrap;
     }
     
-    .status-pill {
+    .status-item {
       display: flex;
       align-items: center;
-      gap: 10px;
-      padding: 10px 16px;
-      background: var(--bg-base);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
+      gap: 8px;
+      padding: 8px 16px;
+      background: var(--bg-primary);
+      border-radius: 8px;
+      border: 1px solid var(--border);
     }
     
-    .status-pill .label {
-      font-size: 0.7rem;
-      font-weight: 500;
+    .status-item .label {
       color: var(--text-muted);
+      font-size: 0.7rem;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
     }
     
-    .status-pill .value {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 1rem;
-      font-weight: 600;
-      color: var(--text-primary);
+    .status-item .value {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--accent-gold);
     }
     
-    .status-pill.phase {
-      background: linear-gradient(135deg, var(--bg-base), rgba(139, 92, 246, 0.1));
-      border-color: rgba(139, 92, 246, 0.3);
+    .status-item.phase .value {
+      color: var(--accent-green);
+      animation: pulse-green 2s infinite;
     }
     
-    .status-pill.phase .value {
-      color: var(--crypto);
+    @keyframes pulse-green {
+      0%, 100% { text-shadow: 0 0 5px var(--accent-green); }
+      50% { text-shadow: 0 0 20px var(--accent-green); }
     }
     
     /* Main Grid */
     .dashboard {
       display: grid;
-      grid-template-columns: 1fr 380px 380px;
-      gap: 16px;
+      grid-template-columns: 1fr 400px 400px;
+      grid-template-rows: auto auto auto;
+      gap: 15px;
     }
     
     @media (max-width: 1400px) {
@@ -276,143 +209,94 @@
       }
     }
     
-    /* Panel Component */
+    /* Panel Styles */
     .panel {
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
       overflow: hidden;
-      transition: var(--transition-base);
-    }
-    
-    .panel:hover {
-      border-color: var(--border-default);
     }
     
     .panel-header {
+      background: var(--bg-tertiary);
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
       display: flex;
       align-items: center;
       gap: 10px;
-      padding: 16px 20px;
-      background: var(--bg-elevated);
-      border-bottom: 1px solid var(--border-subtle);
     }
     
     .panel-header h2 {
-      font-size: 0.85rem;
-      font-weight: 600;
+      font-size: 0.8rem;
+      font-weight: 500;
       color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 1px;
     }
     
     .panel-header .icon {
       font-size: 1rem;
-      opacity: 0.8;
     }
     
     .panel-content {
-      padding: 16px;
+      padding: 15px;
     }
     
-    /* Price Ticker Row */
-    .ticker-row {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
+    /* Price Tickers */
+    .price-tickers {
+      display: flex;
       gap: 12px;
-      grid-column: 1 / -1;
+      grid-column: span 3;
     }
     
-    @media (max-width: 700px) {
-      .ticker-row {
-        grid-template-columns: 1fr;
+    @media (max-width: 1400px) {
+      .price-tickers {
+        grid-column: span 2;
+      }
+    }
+    
+    @media (max-width: 900px) {
+      .price-tickers {
+        grid-column: span 1;
+        flex-wrap: wrap;
       }
     }
     
     .ticker {
-      padding: 20px;
-      background: var(--bg-surface);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-lg);
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-      transition: var(--transition-base);
-    }
-    
-    .ticker:hover {
-      border-color: var(--border-default);
-      transform: translateY(-2px);
-      box-shadow: var(--shadow-md);
-    }
-    
-    .ticker-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      flex: 1;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 15px;
+      text-align: center;
+      min-width: 120px;
     }
     
     .ticker-name {
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-    }
-    
-    .ticker-change {
-      font-family: 'IBM Plex Mono', monospace;
       font-size: 0.75rem;
-      font-weight: 500;
-      padding: 4px 8px;
-      border-radius: var(--radius-sm);
-    }
-    
-    .ticker-change.positive {
-      background: rgba(34, 197, 94, 0.15);
-      color: var(--success);
-    }
-    
-    .ticker-change.negative {
-      background: rgba(239, 68, 68, 0.15);
-      color: var(--danger);
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 5px;
     }
     
     .ticker-price {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 2rem;
-      font-weight: 600;
-      letter-spacing: -0.02em;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.4rem;
+      font-weight: 700;
     }
     
-    .ticker.gold .ticker-price { color: var(--gold); }
-    .ticker.oil .ticker-price { color: var(--oil); }
-    .ticker.crypto .ticker-price { color: var(--crypto); }
-    
-    .ticker.gold:hover { background: var(--gold-glow); }
-    .ticker.oil:hover { background: var(--oil-glow); }
-    .ticker.crypto:hover { background: var(--crypto-glow); }
-    
-    /* Charts Row */
-    .charts-row {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 12px;
-      grid-column: 1 / -1;
+    .ticker-change {
+      font-size: 0.75rem;
+      margin-top: 4px;
     }
     
-    @media (max-width: 900px) {
-      .charts-row {
-        grid-template-columns: 1fr;
-      }
-    }
+    .ticker-change.positive { color: var(--accent-green); }
+    .ticker-change.negative { color: var(--accent-red); }
     
-    .chart-panel .panel-content {
-      padding: 12px;
-    }
-    
-    .chart-container {
-      height: 160px;
-      position: relative;
-    }
+    .ticker.gold .ticker-price { color: var(--accent-gold); }
+    .ticker.oil .ticker-price { color: var(--accent-orange); }
+    .ticker.crypto .ticker-price { color: var(--accent-purple); }
     
     /* Leaderboard */
     .leaderboard {
@@ -425,62 +309,53 @@
       }
     }
     
-    .leaderboard-list {
-      display: flex;
-      flex-direction: column;
+    .leaderboard-grid {
+      display: grid;
       gap: 8px;
     }
     
-    .agent-row {
+    .agent-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 15px;
       display: grid;
-      grid-template-columns: 48px 1fr auto auto;
+      grid-template-columns: 40px 1fr auto auto;
       align-items: center;
-      gap: 16px;
-      padding: 14px 16px;
-      background: var(--bg-base);
-      border: 1px solid var(--border-subtle);
-      border-radius: var(--radius-md);
-      transition: var(--transition-fast);
+      gap: 15px;
+      transition: all 0.3s ease;
     }
     
-    .agent-row:hover {
-      background: var(--bg-hover);
-      border-color: var(--border-default);
+    .agent-card:hover {
+      border-color: var(--accent-gold);
+      transform: translateX(3px);
     }
     
-    .agent-row.bankrupt {
+    .agent-card.bankrupt {
       opacity: 0.5;
+      border-color: var(--accent-red);
     }
     
-    .agent-row.bankrupt:hover {
-      opacity: 0.6;
+    .rank {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.2rem;
+      font-weight: 700;
     }
     
-    .agent-rank {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 1.1rem;
-      font-weight: 600;
-      text-align: center;
-    }
+    .rank.gold { color: var(--accent-gold); }
+    .rank.silver { color: #c0c0c0; }
+    .rank.bronze { color: #cd7f32; }
+    .rank.dead { color: var(--accent-red); }
     
-    .agent-rank.gold { color: var(--gold); }
-    .agent-rank.silver { color: #94a3b8; }
-    .agent-rank.bronze { color: #d97706; }
-    .agent-rank.dead { color: var(--danger); }
-    
-    .agent-details {
+    .agent-info {
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      min-width: 0;
+      gap: 4px;
     }
     
     .agent-name {
       font-weight: 600;
       font-size: 0.95rem;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
     
     .agent-name.gpt { color: var(--agent-gpt); }
@@ -488,166 +363,139 @@
     .agent-name.gemini { color: var(--agent-gemini); }
     .agent-name.fireworks { color: var(--agent-fireworks); }
     
-    .agent-inventory {
+    .inventory-badges {
       display: flex;
       gap: 6px;
       flex-wrap: wrap;
     }
     
-    .inventory-tag {
-      font-family: 'IBM Plex Mono', monospace;
+    .inventory-badge {
+      background: var(--bg-tertiary);
+      padding: 2px 8px;
+      border-radius: 4px;
       font-size: 0.65rem;
-      padding: 3px 7px;
-      background: var(--bg-elevated);
-      border-radius: var(--radius-sm);
-      color: var(--text-muted);
+      color: var(--text-secondary);
     }
     
-    .agent-status-indicator {
+    .agent-status {
       display: flex;
       align-items: center;
       gap: 6px;
     }
     
-    .status-light {
+    .status-dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
+      animation: blink 1.5s infinite;
     }
     
-    .status-light.alive {
-      background: var(--success);
-      box-shadow: 0 0 6px var(--success);
-      animation: pulse-light 2s ease-in-out infinite;
-    }
+    .status-dot.alive { background: var(--accent-green); }
+    .status-dot.bankrupt { background: var(--accent-red); animation: none; }
     
-    .status-light.bankrupt {
-      background: var(--danger);
-    }
-    
-    @keyframes pulse-light {
+    @keyframes blink {
       0%, 100% { opacity: 1; }
-      50% { opacity: 0.4; }
+      50% { opacity: 0.3; }
     }
     
-    .status-label {
-      font-size: 0.7rem;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.03em;
-    }
-    
-    .agent-value {
-      font-family: 'IBM Plex Mono', monospace;
+    .agent-balance {
+      font-family: 'Orbitron', sans-serif;
       font-size: 1.1rem;
-      font-weight: 600;
+      font-weight: 700;
       text-align: right;
     }
     
-    .agent-value.positive { color: var(--success); }
-    .agent-value.negative { color: var(--danger); }
+    .balance-positive { color: var(--accent-green); }
+    .balance-negative { color: var(--accent-red); }
     
-    /* Chat Panel */
-    .chat-panel .panel-header {
-      padding-bottom: 0;
-      border-bottom: none;
-    }
-    
+    /* Channel Tabs */
     .channel-tabs {
       display: flex;
-      gap: 4px;
-      padding: 12px 16px;
-      background: var(--bg-elevated);
-      border-bottom: 1px solid var(--border-subtle);
+      gap: 5px;
+      padding: 10px 15px;
+      background: var(--bg-tertiary);
+      border-bottom: 1px solid var(--border);
       overflow-x: auto;
     }
     
     .channel-tab {
-      padding: 8px 14px;
+      padding: 6px 12px;
+      border-radius: 6px;
       background: transparent;
       border: 1px solid transparent;
-      border-radius: var(--radius-sm);
-      color: var(--text-muted);
-      font-size: 0.8rem;
-      font-weight: 500;
+      color: var(--text-secondary);
+      font-size: 0.75rem;
       cursor: pointer;
-      transition: var(--transition-fast);
+      transition: all 0.2s;
       white-space: nowrap;
     }
     
     .channel-tab:hover {
-      background: var(--bg-hover);
-      color: var(--text-secondary);
+      background: var(--bg-secondary);
     }
     
     .channel-tab.active {
-      background: var(--bg-active);
-      border-color: var(--border-default);
-      color: var(--text-primary);
+      background: var(--bg-primary);
+      border-color: var(--accent-blue);
+      color: var(--accent-blue);
     }
     
-    .channel-tab.trades-channel {
-      color: var(--success);
+    .channel-tab.whisper {
+      color: var(--whisper-red);
     }
     
-    .channel-tab.trades-channel.active {
-      background: rgba(34, 197, 94, 0.1);
-      border-color: var(--success);
+    .channel-tab.whisper.active {
+      border-color: var(--whisper-red);
     }
     
-    .messages-container {
-      height: 380px;
+    /* Chat Messages */
+    .chat-messages {
+      height: 400px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
     
-    .messages-container::-webkit-scrollbar {
-      width: 6px;
+    .chat-messages::-webkit-scrollbar {
+      width: 5px;
     }
     
-    .messages-container::-webkit-scrollbar-track {
-      background: transparent;
+    .chat-messages::-webkit-scrollbar-track {
+      background: var(--bg-secondary);
     }
     
-    .messages-container::-webkit-scrollbar-thumb {
-      background: var(--border-subtle);
+    .chat-messages::-webkit-scrollbar-thumb {
+      background: var(--border);
       border-radius: 3px;
-    }
-    
-    .messages-container::-webkit-scrollbar-thumb:hover {
-      background: var(--border-default);
     }
     
     .message {
-      padding: 12px 14px;
-      background: var(--bg-base);
-      border-radius: var(--radius-md);
-      border-left: 3px solid var(--border-default);
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--bg-secondary);
+      border-left: 3px solid var(--accent-blue);
+      font-size: 0.85rem;
     }
     
     .message.whisper {
-      background: rgba(239, 68, 68, 0.05);
-      border-left-color: var(--danger);
+      background: rgba(255, 23, 68, 0.08);
+      border-left-color: var(--whisper-red);
     }
     
     .message.whisper::before {
-      content: 'WHISPER';
-      display: inline-block;
+      content: '🤫 WHISPER';
+      display: block;
+      color: var(--whisper-red);
       font-size: 0.6rem;
-      font-weight: 600;
-      color: var(--danger);
-      background: rgba(239, 68, 68, 0.15);
-      padding: 2px 6px;
-      border-radius: 3px;
-      margin-bottom: 6px;
-      letter-spacing: 0.05em;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
     }
     
     .message.system {
-      background: rgba(139, 92, 246, 0.05);
-      border-left-color: var(--crypto);
+      background: rgba(168, 85, 247, 0.08);
+      border-left-color: var(--accent-purple);
       text-align: center;
     }
     
@@ -655,88 +503,65 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
     
     .message-from {
       font-weight: 600;
-      font-size: 0.85rem;
+      font-size: 0.8rem;
     }
     
     .message-from.gpt { color: var(--agent-gpt); }
     .message-from.claude { color: var(--agent-claude); }
     .message-from.gemini { color: var(--agent-gemini); }
     .message-from.fireworks { color: var(--agent-fireworks); }
-    .message-from.system { color: var(--crypto); }
+    .message-from.system { color: var(--accent-purple); }
     
     .message-meta {
-      font-family: 'IBM Plex Mono', monospace;
+      color: var(--text-muted);
       font-size: 0.65rem;
-      color: var(--text-faint);
     }
     
     .message-content {
-      font-size: 0.9rem;
-      color: var(--text-secondary);
-      line-height: 1.5;
+      color: var(--text-primary);
+      line-height: 1.4;
+      word-break: break-word;
     }
     
-    /* Thoughts Panel */
+    /* Internal Thoughts Panel */
     .thoughts-panel {
       grid-row: span 2;
     }
     
-    .thoughts-scroll {
-      height: 460px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    
-    .thoughts-scroll::-webkit-scrollbar {
-      width: 6px;
-    }
-    
-    .thoughts-scroll::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    
-    .thoughts-scroll::-webkit-scrollbar-thumb {
-      background: var(--border-subtle);
-      border-radius: 3px;
-    }
-    
     .thought-card {
-      padding: 12px 14px;
-      background: var(--bg-base);
-      border-radius: var(--radius-md);
-      border-left: 3px solid var(--info);
+      padding: 10px 12px;
+      border-radius: 6px;
+      background: var(--bg-secondary);
+      border-left: 3px solid var(--accent-pink);
+      margin-bottom: 8px;
+      font-size: 0.8rem;
     }
     
     .thought-card::before {
-      content: 'INTERNAL';
-      display: inline-block;
-      font-size: 0.6rem;
-      font-weight: 600;
-      color: var(--info);
-      background: rgba(59, 130, 246, 0.15);
-      padding: 2px 6px;
-      border-radius: 3px;
-      margin-bottom: 6px;
-      letter-spacing: 0.05em;
+      content: '🧠 INTERNAL THOUGHT';
+      display: block;
+      color: var(--accent-pink);
+      font-size: 0.55rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
     }
     
     .thought-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
     
     .thought-agent {
       font-weight: 600;
-      font-size: 0.85rem;
+      font-size: 0.75rem;
     }
     
     .thought-agent.gpt { color: var(--agent-gpt); }
@@ -745,119 +570,138 @@
     .thought-agent.fireworks { color: var(--agent-fireworks); }
     
     .thought-meta {
-      font-family: 'IBM Plex Mono', monospace;
-      font-size: 0.65rem;
-      color: var(--text-faint);
+      color: var(--text-muted);
+      font-size: 0.6rem;
     }
     
     .thought-content {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      line-height: 1.5;
+      color: var(--text-secondary);
+      line-height: 1.4;
       font-style: italic;
+    }
+    
+    .thoughts-scroll {
+      height: 500px;
+      overflow-y: auto;
+    }
+    
+    /* Charts */
+    .charts-row {
+      display: flex;
+      gap: 15px;
+      grid-column: span 3;
+    }
+    
+    @media (max-width: 1400px) {
+      .charts-row {
+        grid-column: span 2;
+      }
+    }
+    
+    @media (max-width: 900px) {
+      .charts-row {
+        grid-column: span 1;
+        flex-direction: column;
+      }
+    }
+    
+    .chart-panel {
+      flex: 1;
+    }
+    
+    .chart-container {
+      height: 180px;
+      position: relative;
     }
     
     /* Controls */
     .controls {
       display: flex;
-      gap: 12px;
-      margin-bottom: 20px;
-      align-items: center;
+      gap: 10px;
+      margin-bottom: 15px;
       flex-wrap: wrap;
     }
     
     .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 10px 18px;
+      padding: 10px 20px;
       border: none;
-      border-radius: var(--radius-md);
-      font-family: inherit;
-      font-size: 0.85rem;
-      font-weight: 600;
+      border-radius: 6px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 500;
       cursor: pointer;
-      transition: var(--transition-fast);
+      transition: all 0.2s ease;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-size: 0.75rem;
+    }
+    
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-green), #00cc6a);
+      color: var(--bg-primary);
     }
     
     .btn-danger {
-      background: rgba(239, 68, 68, 0.15);
-      color: var(--danger);
-      border: 1px solid rgba(239, 68, 68, 0.3);
+      background: linear-gradient(135deg, var(--accent-red), #cc0033);
+      color: white;
     }
     
-    .btn-danger:hover {
-      background: rgba(239, 68, 68, 0.25);
-      border-color: var(--danger);
+    .btn-secondary {
+      background: var(--bg-tertiary);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
     }
     
-    .hint-text {
-      font-size: 0.8rem;
-      color: var(--text-faint);
+    .btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
     }
     
-    /* Empty & Loading States */
-    .empty-state {
-      text-align: center;
-      padding: 32px 16px;
-      color: var(--text-muted);
-      font-size: 0.9rem;
-    }
-    
-    .loading-container {
+    /* Connection Status */
+    .connection-status {
+      position: fixed;
+      top: 15px;
+      right: 15px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 12px;
       display: flex;
-      flex-direction: column;
       align-items: center;
-      justify-content: center;
-      min-height: 60vh;
-      gap: 20px;
+      gap: 8px;
+      font-size: 0.7rem;
+      z-index: 100;
+    }
+    
+    .connection-status.connected { border-color: var(--accent-green); }
+    .connection-status.disconnected { border-color: var(--accent-red); }
+    
+    /* Loading */
+    .loading {
+      text-align: center;
+      padding: 50px;
+      color: var(--text-secondary);
     }
     
     .loading-spinner {
       width: 40px;
       height: 40px;
-      border: 3px solid var(--border-subtle);
-      border-top-color: var(--crypto);
+      border: 3px solid var(--border);
+      border-top-color: var(--accent-gold);
       border-radius: 50%;
       animation: spin 1s linear infinite;
+      margin: 0 auto 15px;
     }
     
     @keyframes spin {
       to { transform: rotate(360deg); }
     }
     
-    .loading-text {
-      color: var(--text-secondary);
-      font-size: 1rem;
-    }
-    
-    .loading-hint {
+    /* Empty State */
+    .empty-state {
       color: var(--text-muted);
-      font-size: 0.85rem;
-    }
-    
-    /* Responsive Tweaks */
-    @media (max-width: 600px) {
-      .app {
-        padding: 16px;
-      }
-      
-      .header {
-        padding: 20px;
-      }
-      
-      .header h1 {
-        font-size: 1.4rem;
-      }
-      
-      .status-pills {
-        width: 100%;
-      }
-      
-      .status-pill {
-        flex: 1;
-        justify-content: center;
-      }
+      text-align: center;
+      padding: 20px;
+      font-size: 0.8rem;
     }
   </style>
 </head>
@@ -883,13 +727,13 @@
     // Phase display
     const getPhaseDisplay = (phase) => {
       const phases = {
-        'WAITING': 'Waiting',
-        'NEGOTIATING': 'Negotiating',
-        'SUBMITTING_TRADES': 'Submitting',
-        'EXECUTING_TRADES': 'Executing',
-        'PRICE_UPDATE': 'Updating',
-        'DAY_END': 'Day End',
-        'FINISHED': 'Finished',
+        'WAITING': '⏳ Waiting',
+        'NEGOTIATING': '💬 Negotiating',
+        'SUBMITTING_TRADES': '📝 Submitting',
+        'EXECUTING_TRADES': '⚡ Executing',
+        'PRICE_UPDATE': '📈 Updating',
+        'DAY_END': '🌙 Day End',
+        'FINISHED': '🏁 Finished',
       };
       return phases[phase] || phase;
     };
@@ -950,9 +794,9 @@
           }
           
           const colors = {
-            GOLD: { line: '#eab308', bg: 'rgba(234, 179, 8, 0.08)' },
-            OIL: { line: '#f97316', bg: 'rgba(249, 115, 22, 0.08)' },
-            CRYPTO: { line: '#8b5cf6', bg: 'rgba(139, 92, 246, 0.08)' },
+            GOLD: { line: '#ffd700', bg: 'rgba(255, 215, 0, 0.1)' },
+            OIL: { line: '#ff6b35', bg: 'rgba(255, 107, 53, 0.1)' },
+            CRYPTO: { line: '#a855f7', bg: 'rgba(168, 85, 247, 0.1)' },
           };
           
           const color = colors[asset._id] || colors.GOLD;
@@ -983,19 +827,10 @@
                 scales: {
                   x: { display: false },
                   y: {
-                    grid: { color: 'rgba(255,255,255,0.03)', drawBorder: false },
-                    ticks: { 
-                      color: '#71717a', 
-                      font: { family: "'IBM Plex Mono', monospace", size: 10 },
-                      padding: 8
-                    },
-                    border: { display: false }
+                    grid: { color: 'rgba(255,255,255,0.05)' },
+                    ticks: { color: '#666', font: { size: 10 } },
                   },
                 },
-                interaction: {
-                  intersect: false,
-                  mode: 'index'
-                }
               },
             });
           }
@@ -1005,11 +840,11 @@
       if (!gameState) {
         return (
           <div className="app">
-            <div className="loading-container">
+            <div className="loading">
               <div className="loading-spinner"></div>
-              <p className="loading-text">{error || 'Connecting to World Server...'}</p>
-              <p className="loading-hint">
-                Make sure the server is running: <code>npm run server</code>
+              <p>{error || 'Connecting to World Server...'}</p>
+              <p style={{marginTop: '10px', fontSize: '0.75rem', color: '#555'}}>
+                Make sure the server is running: npm run server
               </p>
             </div>
           </div>
@@ -1030,9 +865,9 @@
       
       const getRank = (index, status) => {
         if (status === 'bankrupt') return { class: 'dead', text: '💀' };
-        if (index === 0) return { class: 'gold', text: '#1' };
-        if (index === 1) return { class: 'silver', text: '#2' };
-        if (index === 2) return { class: 'bronze', text: '#3' };
+        if (index === 0) return { class: 'gold', text: '🥇' };
+        if (index === 1) return { class: 'silver', text: '🥈' };
+        if (index === 2) return { class: 'bronze', text: '🥉' };
         return { class: '', text: `#${index + 1}` };
       };
       
@@ -1047,37 +882,33 @@
       
       return (
         <div className="app">
-          {/* Connection Badge */}
-          <div className={`connection-badge ${connected ? 'connected' : 'disconnected'}`}>
-            <span className="connection-dot"></span>
-            {connected ? 'Live' : 'Offline'}
+          {/* Connection Status */}
+          <div className={`connection-status ${connected ? 'connected' : 'disconnected'}`}>
+            <span className={`status-dot ${connected ? 'alive' : 'bankrupt'}`}></span>
+            {connected ? 'LIVE' : 'OFFLINE'}
           </div>
           
           {/* Header */}
           <header className="header">
-            <div className="header-content">
-              <div className="header-title">
-                <h1>Robber Baron <span>AI</span></h1>
-                <p className="subtitle">Multi-Agent Commodities Trading Arena</p>
+            <h1>💀 THE HUNGER GAMES OF CAPITALISM</h1>
+            <p className="subtitle">Multi-Agent AI Trading Simulation</p>
+            
+            <div className="status-bar">
+              <div className="status-item">
+                <span className="label">Day</span>
+                <span className="value">{gameState.day}</span>
               </div>
-              
-              <div className="status-pills">
-                <div className="status-pill">
-                  <span className="label">Day</span>
-                  <span className="value">{gameState.day}</span>
-                </div>
-                <div className="status-pill">
-                  <span className="label">Session</span>
-                  <span className="value">{gameState.session}/10</span>
-                </div>
-                <div className="status-pill">
-                  <span className="label">Round</span>
-                  <span className="value">{gameState.round}/10</span>
-                </div>
-                <div className="status-pill phase">
-                  <span className="label">Phase</span>
-                  <span className="value">{getPhaseDisplay(gameState.phase)}</span>
-                </div>
+              <div className="status-item">
+                <span className="label">Session</span>
+                <span className="value">{gameState.session}/{10}</span>
+              </div>
+              <div className="status-item">
+                <span className="label">Round</span>
+                <span className="value">{gameState.round}/{10}</span>
+              </div>
+              <div className="status-item phase">
+                <span className="label">Phase</span>
+                <span className="value">{getPhaseDisplay(gameState.phase)}</span>
               </div>
             </div>
           </header>
@@ -1085,17 +916,17 @@
           {/* Controls */}
           <div className="controls">
             <button className="btn btn-danger" onClick={resetGame}>
-              ↺ Reset Game
+              🔄 Reset Game
             </button>
-            <span className="hint-text">
-              Run orchestrator: <code>npx tsx src/orchestrator/index.ts</code>
+            <span style={{color: '#666', fontSize: '0.75rem', alignSelf: 'center'}}>
+              Run orchestrator: npx tsx src/orchestrator/index.ts
             </span>
           </div>
           
           {/* Dashboard Grid */}
           <div className="dashboard">
             {/* Price Tickers */}
-            <div className="ticker-row">
+            <div className="price-tickers">
               {gameState.assets.map(asset => {
                 const history = asset.priceHistory || [];
                 const prevPrice = history[history.length - 2]?.price || asset.price;
@@ -1104,13 +935,11 @@
                 
                 return (
                   <div key={asset._id} className={`ticker ${asset._id.toLowerCase()}`}>
-                    <div className="ticker-top">
-                      <span className="ticker-name">{asset._id}</span>
-                      <span className={`ticker-change ${isPositive ? 'positive' : 'negative'}`}>
-                        {isPositive ? '+' : ''}{change}%
-                      </span>
-                    </div>
+                    <div className="ticker-name">{asset._id}</div>
                     <div className="ticker-price">${asset.price.toFixed(2)}</div>
+                    <div className={`ticker-change ${isPositive ? 'positive' : 'negative'}`}>
+                      {isPositive ? '▲' : '▼'} {Math.abs(parseFloat(change))}%
+                    </div>
                   </div>
                 );
               })}
@@ -1121,7 +950,8 @@
               {gameState.assets.map(asset => (
                 <div key={asset._id} className="panel chart-panel">
                   <div className="panel-header">
-                    <h2>{asset._id} Price</h2>
+                    <span className="icon">📈</span>
+                    <h2>{asset._id}</h2>
                   </div>
                   <div className="panel-content">
                     <div className="chart-container">
@@ -1135,62 +965,62 @@
             {/* Leaderboard */}
             <div className="panel leaderboard">
               <div className="panel-header">
-                <span className="icon">📊</span>
+                <span className="icon">🏆</span>
                 <h2>Leaderboard</h2>
               </div>
               <div className="panel-content">
-                <div className="leaderboard-list">
+                <div className="leaderboard-grid">
                   {sortedAgents.map((agent, index) => {
                     const rank = getRank(index, agent.status);
                     const totalValue = getAgentValue(agent);
                     
                     return (
-                      <div key={agent._id} className={`agent-row ${agent.status}`}>
-                        <div className={`agent-rank ${rank.class}`}>{rank.text}</div>
-                        <div className="agent-details">
+                      <div key={agent._id} className={`agent-card ${agent.status}`}>
+                        <div className={`rank ${rank.class}`}>{rank.text}</div>
+                        <div className="agent-info">
                           <div className={`agent-name ${getAgentClass(agent._id)}`}>{agent._id}</div>
-                          <div className="agent-inventory">
+                          <div className="inventory-badges">
                             {Object.entries(agent.inventory || {}).map(([asset, qty]) => (
-                              qty > 0 && <span key={asset} className="inventory-tag">{asset}: {qty}</span>
+                              qty > 0 && <span key={asset} className="inventory-badge">{asset}: {qty}</span>
                             ))}
                           </div>
                         </div>
-                        <div className="agent-status-indicator">
-                          <span className={`status-light ${agent.status}`}></span>
-                          <span className="status-label">{agent.status}</span>
+                        <div className="agent-status">
+                          <span className={`status-dot ${agent.status}`}></span>
+                          <span style={{fontSize: '0.7rem', color: '#666'}}>{agent.status}</span>
                         </div>
-                        <div className={`agent-value ${totalValue >= 0 ? 'positive' : 'negative'}`}>
+                        <div className={`agent-balance ${totalValue >= 0 ? 'balance-positive' : 'balance-negative'}`}>
                           ${totalValue.toFixed(0)}
                         </div>
                       </div>
                     );
                   })}
                   {sortedAgents.length === 0 && (
-                    <p className="empty-state">No agents registered yet</p>
+                    <p className="empty-state">No agents yet</p>
                   )}
                 </div>
               </div>
             </div>
             
-            {/* Chat Panel */}
-            <div className="panel chat-panel">
+            {/* Chat Panel with Channels */}
+            <div className="panel">
               <div className="panel-header">
                 <span className="icon">💬</span>
                 <h2>Channels</h2>
               </div>
               <div className="channel-tabs">
-                {['general', 'gold', 'oil', 'crypto', 'trades'].map(ch => (
+                {['general', 'gold', 'oil', 'crypto'].map(ch => (
                   <button
                     key={ch}
-                    className={`channel-tab ${activeChannel === ch ? 'active' : ''} ${ch === 'trades' ? 'trades-channel' : ''}`}
+                    className={`channel-tab ${activeChannel === ch ? 'active' : ''}`}
                     onClick={() => setActiveChannel(ch)}
                   >
-                    {ch === 'trades' ? '📈 #trades' : `#${ch}`}
+                    #{ch}
                   </button>
                 ))}
               </div>
               <div className="panel-content">
-                <div className="messages-container">
+                <div className="chat-messages">
                   {channelMessages.slice().reverse().map((msg, i) => (
                     <div 
                       key={i} 
@@ -1198,7 +1028,7 @@
                     >
                       <div className="message-header">
                         <span className={`message-from ${getAgentClass(msg.from)}`}>{msg.from}</span>
-                        <span className="message-meta">D{msg.day}·S{msg.session}·R{msg.round}</span>
+                        <span className="message-meta">D{msg.day}S{msg.session}R{msg.round}</span>
                       </div>
                       <div className="message-content">{msg.content}</div>
                     </div>
@@ -1225,7 +1055,7 @@
                           {thought.agentId}
                         </span>
                         <span className="thought-meta">
-                          D{thought.day}·S{thought.session} • {thought.phase}
+                          D{thought.day}S{thought.session} • {thought.phase}
                         </span>
                       </div>
                       <div className="thought-content">{thought.thought}</div>

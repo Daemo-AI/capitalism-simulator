@@ -14,8 +14,8 @@
  * ═══════════════════════════════════════════════════════════════════════════════
  */
 
-import { DaemoClient } from "daemo-engine";
 import { SIMULATION_CONFIG, AGENT_IDS, ASSET_IDS } from "../config/simulation";
+import { queryBroker } from "../services/daemoService";
 import {
   AgentContext,
   AgentNegotiationResponse,
@@ -85,25 +85,7 @@ function getAgentProvider(agentId: string): { provider: LLMProvider; model: stri
   };
 }
 
-// Lazy-load Daemo Client
-let daemoClient: DaemoClient | null = null;
-function getDaemoClient(): DaemoClient {
-  if (!daemoClient) {
-    const agentUrl = process.env.DAEMO_GATEWAY_URL || "https://engine.daemo.ai:50052";
-    const apiKey = process.env.DAEMO_AGENT_API_KEY;
-    
-    if (!apiKey) {
-      console.warn("⚠️ DAEMO_AGENT_API_KEY missing. Broker queries might fail.");
-    }
-    
-    console.log(`[DaemoClient] Connecting to: ${agentUrl}`);
-    daemoClient = new DaemoClient({
-      daemoAgentUrl: agentUrl,
-      agentApiKey: apiKey,
-    });
-  }
-  return daemoClient;
-}
+// Note: We use queryBroker from daemoService.ts which is already properly configured
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // NEGOTIATION ROUND
@@ -160,40 +142,26 @@ async function runNegotiationRound(
         await callbacks.onAgentThought(agentId, response.internalThoughts, "negotiation");
       }
       
-      // Process broker queries using DAEMO ENGINE
+      // Process broker queries using the daemoService's queryBroker function
       const ENABLE_BROKER_QUERIES = true;
       let brokerResults: Record<string, unknown> = {};
       if (ENABLE_BROKER_QUERIES && response.brokerQueries && response.brokerQueries.length > 0) {
         console.log(`    🤖 ${agentId} querying broker: ${response.brokerQueries.length} queries`);
         
-        const client = getDaemoClient();
-        
         for (const query of response.brokerQueries) {
           try {
             console.log(`      → "${query.substring(0, 50)}..."`);
             
-            // Create a temporary thread for this interaction
-            const thread = await client.createThread("trading_broker_agent");
-            if (!thread.success) throw new Error(thread.errorMessage || "Thread creation failed");
+            // Use the properly configured queryBroker from daemoService
+            const result = await queryBroker(query, agentId);
             
-            // Context injection: prepend agent ID so broker knows who's asking
-            const enrichedQuery = `[Requesting Agent: ${agentId}] ${query}`;
-            
-            const result = await client.processQuery(enrichedQuery, {
-              threadId: thread.threadId,
-              sessionId: "trading_broker_agent",
-            });
-            
-            if (result.success) {
-              brokerResults[query] = result.response;
+            if (result && !result.error) {
+              brokerResults[query] = result;
               console.log(`      ✅ Got response for: "${query.substring(0, 30)}..."`);
             } else {
-              brokerResults[query] = { error: result.errorMessage || "Broker failed to respond" };
-              console.log(`      ❌ Broker error: ${result.errorMessage}`);
+              brokerResults[query] = { error: result?.error || "Broker failed to respond" };
+              console.log(`      ❌ Broker error: ${result?.error}`);
             }
-            
-            // Cleanup thread
-            await client.deleteThread(thread.threadId!);
             
           } catch (error: any) {
             console.error(`      ❌ Broker query failed: ${error.message}`);

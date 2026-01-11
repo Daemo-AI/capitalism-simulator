@@ -78,8 +78,11 @@ export async function initializeDaemoService(
   }
 
   // 3. Initialize Client
+  // IMPORTANT: DaemoClient (gRPC) expects host:port WITHOUT protocol prefix!
+  let clientUrl = DAEMO_GATEWAY.replace(/^https?:\/\//, "");
+  console.log(`[DaemoService] Initializing DaemoClient with URL: ${clientUrl}`);
   daemoClient = new DaemoClient({
-    daemoAgentUrl: DAEMO_GATEWAY,
+    daemoAgentUrl: clientUrl,
     agentApiKey: AGENT_API_KEY,
   });
 }
